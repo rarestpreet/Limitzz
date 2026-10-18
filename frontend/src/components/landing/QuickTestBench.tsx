@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { testRateLimitDirect, trialRateLimitCheck } from '../../api/gateway';
+import { testRateLimitDirect, trialRateLimitCheck, fetchDemoPolicies } from '../../api/gateway';
 import { createApiKey } from '../../api/apiKeys';
+import { fetchProjects } from '../../api/projects';
+import { fetchPoliciesByProject } from '../../api/policies';
 import { DecisionResult, TestRateLimitRequest, TrialRateLimitRequest } from '../../types/gateway';
+import { Policy } from '../../types/policy';
 import { useAuth } from '../../context/AuthContext';
 import {
   Play,
@@ -22,7 +25,9 @@ import {
   AlertCircle,
   X,
   Layers,
-  Trash2
+  Trash2,
+  Database,
+  Sliders
 } from 'lucide-react';
 
 interface QuickTestBenchProps {
@@ -38,14 +43,25 @@ interface BatchSummary {
   timestamp: string;
 }
 
-interface TestBatchRun {
+export interface BatchItemResult {
+  id: string;
+  index: number;
+  status: 'PENDING' | 'SUCCESS' | 'ERROR';
+  decision?: 'ALLOW' | 'DENY';
+  remaining?: number;
+  latencyMs?: number;
+  bucketKey: string;
+  timestamp?: string;
+}
+
+export interface TestBatchRun {
   id: string;
   runType: '1 Request' | 'Burst' | 'Concurrent';
   total: number;
   allowed: number;
   denied: number;
   timestamp: string;
-  results: DecisionResult[];
+  results: BatchItemResult[];
 }
 
 // Hover Tooltip Component for parameters
@@ -78,6 +94,17 @@ const RemTooltipBadge: React.FC<{ remaining: number }> = ({ remaining }) => {
   );
 };
 
+// Horizontal 3-Dots Animated Loader for pending progressive test rows
+const HorizontalThreeDotsLoader: React.FC = () => {
+  return (
+    <div className="flex items-center gap-1.5 py-0.5 px-2 rounded-md bg-[#fb923c]/10 border border-[#fb923c]/20">
+      <span className="w-1.5 h-1.5 rounded-full bg-[#fb923c] animate-bounce [animation-delay:-0.3s]" />
+      <span className="w-1.5 h-1.5 rounded-full bg-[#fb923c] animate-bounce [animation-delay:-0.15s]" />
+      <span className="w-1.5 h-1.5 rounded-full bg-[#fb923c] animate-bounce" />
+    </div>
+  );
+};
+
 // Explanatory badge for why Ephemeral Keys have a short TTL
 const WhyLowTtlBadge: React.FC = () => {
   return (
@@ -103,9 +130,21 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
   const [testMode, setTestMode] = useState<'free' | 'trial'>('free');
   const [trialApiKey, setTrialApiKey] = useState<string>('');
 
-  // Algorithm Configurations
+  // Pre-seeded DB Policies & Customer DB Policies
+  const [demoPolicies, setDemoPolicies] = useState<Policy[]>([]);
+  const [userPolicies, setUserPolicies] = useState<Policy[]>([]);
+  const [selectedPolicyId, setSelectedPolicyId] = useState<string>('');
+  const [isLoadingPolicies, setIsLoadingPolicies] = useState<boolean>(false);
+
+  // Key Scope Breakdown Inputs (Structured Key Definition)
+  const [scopeUserId, setScopeUserId] = useState<string>('user_42');
+  const [scopeClientIp, setScopeClientIp] = useState<string>('192.168.1.1');
+  const [scopeEndpoint, setScopeEndpoint] = useState<string>('/demo/token-bucket');
+  const [customKeyOverride, setCustomKeyOverride] = useState<boolean>(false);
+  const [manualBucketKey, setManualBucketKey] = useState<string>('');
+
+  // Algorithm Parameters (inspected from DB Policy or customized)
   const [algorithmType, setAlgorithmType] = useState<'TOKEN_BUCKET' | 'ANCHORED_WINDOW'>('TOKEN_BUCKET');
-  const [bucketKey, setBucketKey] = useState<string>('test:dev:user_42');
   const [capacity, setCapacity] = useState<number>(5);
   const [refillRate, setRefillRate] = useState<number>(1);
   const [refillIntervalMs, setRefillIntervalMs] = useState<number>(1000);
@@ -131,6 +170,71 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
 
   // Short TTL Popup for Auth/Key Required Notifications
   const [authPopup, setAuthPopup] = useState<{ message: string; ttlSeconds: number } | null>(null);
+
+  // Load Demo Policies from DB on mount
+  useEffect(() => {
+    async function loadDemoPolicies() {
+      try {
+        setIsLoadingPolicies(true);
+        const policies = await fetchDemoPolicies();
+        if (policies && policies.length > 0) {
+          setDemoPolicies(policies);
+          // Auto-select first pre-seeded policy
+          applyPolicySelection(policies[0]);
+        }
+      } catch (err) {
+        console.warn('Could not fetch demo policies from backend:', err);
+      } finally {
+        setIsLoadingPolicies(false);
+      }
+    }
+    loadDemoPolicies();
+  }, []);
+
+  // Load User Policies if logged in
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setUserPolicies([]);
+      return;
+    }
+    async function loadUserPolicies() {
+      try {
+        const projects = await fetchProjects();
+        const allPolicies: Policy[] = [];
+        for (const proj of projects) {
+          const pols = await fetchPoliciesByProject(proj.id);
+          allPolicies.push(...pols);
+        }
+        setUserPolicies(allPolicies);
+      } catch (err) {
+        console.warn('Could not fetch user policies:', err);
+      }
+    }
+    loadUserPolicies();
+  }, [isAuthenticated]);
+
+  const applyPolicySelection = (pol: Policy) => {
+    setSelectedPolicyId(pol.id);
+    setScopeEndpoint(pol.endpoint);
+    setAlgorithmType(pol.algorithmType);
+    if (pol.algorithmType === 'TOKEN_BUCKET') {
+      const cfg = pol.algorithmConfig as any;
+      setCapacity(cfg?.capacity || 5);
+      setRefillRate(cfg?.refillRate || 1);
+      setRefillIntervalMs(cfg?.refillIntervalMs || 1000);
+    } else {
+      const cfg = pol.algorithmConfig as any;
+      setWindowLimit(cfg?.limit || 10);
+      setWindowMs(cfg?.windowMs || 60000);
+    }
+  };
+
+  const handlePolicyChange = (polId: string) => {
+    const pol = [...demoPolicies, ...userPolicies].find(p => p.id === polId);
+    if (pol) {
+      applyPolicySelection(pol);
+    }
+  };
 
   // Auto-dismiss short-TTL auth popup
   useEffect(() => {
@@ -171,81 +275,34 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
     }
   };
 
+  // Resolved Bucket Key: Structured user:ip:endpoint format or manual override
+  const resolvedBucketKey = customKeyOverride && manualBucketKey.trim()
+    ? manualBucketKey.trim()
+    : `user:${scopeUserId || 'anon'}:ip:${scopeClientIp || '127.0.0.1'}:endpoint:${scopeEndpoint || '/check'}`;
+
   const executeRateLimitCall = async (): Promise<DecisionResult> => {
     if (testMode === 'trial') {
       const payload: TrialRateLimitRequest = {
-        bucketKey,
-        algorithmType,
+        policyId: selectedPolicyId || undefined,
+        endpoint: scopeEndpoint,
+        userId: scopeUserId,
+        clientIp: scopeClientIp,
+        bucketKey: resolvedBucketKey,
         failMode,
-        ...(algorithmType === 'TOKEN_BUCKET'
-          ? {
-            capacity: Number(capacity),
-            refillRate: Number(refillRate),
-            refillIntervalMs: Number(refillIntervalMs),
-            ttlMs: 60000,
-          }
-          : {
-            limit: Number(windowLimit),
-            windowMs: Number(windowMs),
-          }),
       };
       return await trialRateLimitCheck(payload, {
         apiKey: trialApiKey?.trim() || undefined,
       });
     } else {
       const payload: TestRateLimitRequest = {
-        bucketKey,
-        algorithmType,
+        policyId: selectedPolicyId || undefined,
+        endpoint: scopeEndpoint,
+        userId: scopeUserId,
+        clientIp: scopeClientIp,
+        bucketKey: resolvedBucketKey,
         failMode,
-        config: algorithmType === 'TOKEN_BUCKET'
-          ? {
-            capacity: Number(capacity),
-            refillRate: Number(refillRate),
-            refillIntervalMs: Number(refillIntervalMs),
-            ttlMs: 60000,
-          }
-          : {
-            limit: Number(windowLimit),
-            windowMs: Number(windowMs),
-          },
       };
       return await testRateLimitDirect(payload);
-    }
-  };
-
-  // Helper to process and record batch test outcomes
-  const recordBatchResults = (runType: '1 Request' | 'Burst' | 'Concurrent', results: DecisionResult[]) => {
-    const totalReqMade = results.length;
-    const reqAllowed = results.filter(r => r.decision === 'ALLOW').length;
-    const reqDenied = results.filter(r => r.decision !== 'ALLOW').length;
-    const totalLatency = results.reduce((acc, r) => acc + (r.latencyMs || 0), 0);
-    const avgLatencyMs = totalReqMade > 0 ? Math.round((totalLatency / totalReqMade) * 100) / 100 : 0;
-    const timestamp = new Date().toLocaleTimeString();
-
-    const summary: BatchSummary = {
-      runType,
-      totalReqMade,
-      reqAllowed,
-      reqDenied,
-      avgLatencyMs,
-      timestamp,
-    };
-    setBatchSummary(summary);
-
-    const newBatch: TestBatchRun = {
-      id: `${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      runType,
-      total: totalReqMade,
-      allowed: reqAllowed,
-      denied: reqDenied,
-      timestamp,
-      results,
-    };
-
-    if (autoClearBuffer) {
-      setTestBatches([newBatch]);
-    } else {
-      setTestBatches(prev => [newBatch, ...prev.slice(0, 19)]); // Keep up to 20 separated batches
     }
   };
 
@@ -257,16 +314,82 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
     return true;
   };
 
+  // Progressive Single Request Test
   const handleTestSingle = async () => {
     if (!validateTrialAuth()) return;
 
     setIsLoading(true);
     setErrorMessage(null);
+    const batchId = `${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const pendingItem: BatchItemResult = {
+      id: `${batchId}-0`,
+      index: 1,
+      status: 'PENDING',
+      bucketKey: resolvedBucketKey,
+    };
+    const newBatch: TestBatchRun = {
+      id: batchId,
+      runType: '1 Request',
+      total: 1,
+      allowed: 0,
+      denied: 0,
+      timestamp: new Date().toLocaleTimeString(),
+      results: [pendingItem],
+    };
+
+    if (autoClearBuffer) {
+      setTestBatches([newBatch]);
+    } else {
+      setTestBatches(prev => [newBatch, ...prev.slice(0, 19)]);
+    }
 
     try {
       const result = await executeRateLimitCall();
-      recordBatchResults('1 Request', [result]);
+      const updatedItem: BatchItemResult = {
+        id: `${batchId}-0`,
+        index: 1,
+        status: 'SUCCESS',
+        decision: result.decision as 'ALLOW' | 'DENY',
+        remaining: result.remaining,
+        latencyMs: result.latencyMs,
+        bucketKey: result.bucketKey || resolvedBucketKey,
+        timestamp: result.timestamp,
+      };
+      const allowedCount = result.decision === 'ALLOW' ? 1 : 0;
+      const deniedCount = result.decision !== 'ALLOW' ? 1 : 0;
+
+      setTestBatches(prev => prev.map(b => b.id === batchId ? {
+        ...b,
+        allowed: allowedCount,
+        denied: deniedCount,
+        results: [updatedItem],
+      } : b));
+
+      setBatchSummary({
+        runType: '1 Request',
+        totalReqMade: 1,
+        reqAllowed: allowedCount,
+        reqDenied: deniedCount,
+        avgLatencyMs: result.latencyMs || 0,
+        timestamp: new Date().toLocaleTimeString(),
+      });
     } catch (err: any) {
+      const errorItem: BatchItemResult = {
+        id: `${batchId}-0`,
+        index: 1,
+        status: 'ERROR',
+        decision: 'DENY',
+        remaining: 0,
+        latencyMs: 0,
+        bucketKey: resolvedBucketKey,
+        timestamp: new Date().toISOString(),
+      };
+      setTestBatches(prev => prev.map(b => b.id === batchId ? {
+        ...b,
+        denied: 1,
+        results: [errorItem],
+      } : b));
+
       if (err.isAuthError || err.status === 401 || err.status === 403) {
         showAuthNotification(err.message || "Authentication Required (401): Missing or invalid API key.");
       } else {
@@ -277,6 +400,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
     }
   };
 
+  // Progressive Burst Execution (Sequentially Dispatches with Real-time Row Updates)
   const handleBurstTest = async () => {
     if (!validateTrialAuth()) return;
 
@@ -285,31 +409,111 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
     setIsLoading(true);
     setErrorMessage(null);
 
-    const results: DecisionResult[] = [];
+    const batchId = `${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const initialItems: BatchItemResult[] = Array.from({ length: count }, (_, i) => ({
+      id: `${batchId}-${i}`,
+      index: i + 1,
+      status: 'PENDING',
+      bucketKey: resolvedBucketKey,
+    }));
+
+    const newBatch: TestBatchRun = {
+      id: batchId,
+      runType: 'Burst',
+      total: count,
+      allowed: 0,
+      denied: 0,
+      timestamp: new Date().toLocaleTimeString(),
+      results: initialItems,
+    };
+
+    if (autoClearBuffer) {
+      setTestBatches([newBatch]);
+    } else {
+      setTestBatches(prev => [newBatch, ...prev.slice(0, 19)]);
+    }
+
+    let allowedAcc = 0;
+    let deniedAcc = 0;
+    let totalLatencyAcc = 0;
+
     try {
       for (let i = 0; i < count; i++) {
-        const result = await executeRateLimitCall();
-        results.push(result);
+        try {
+          const res = await executeRateLimitCall();
+          const isAllowed = res.decision === 'ALLOW';
+          if (isAllowed) allowedAcc++;
+          else deniedAcc++;
+          totalLatencyAcc += res.latencyMs || 0;
+
+          setTestBatches(prev => prev.map(b => {
+            if (b.id !== batchId) return b;
+            const updated = [...b.results];
+            updated[i] = {
+              id: `${batchId}-${i}`,
+              index: i + 1,
+              status: 'SUCCESS',
+              decision: res.decision as 'ALLOW' | 'DENY',
+              remaining: res.remaining,
+              latencyMs: res.latencyMs,
+              bucketKey: res.bucketKey || resolvedBucketKey,
+              timestamp: res.timestamp,
+            };
+            return {
+              ...b,
+              allowed: allowedAcc,
+              denied: deniedAcc,
+              results: updated,
+            };
+          }));
+
+          setBatchSummary({
+            runType: 'Burst',
+            totalReqMade: i + 1,
+            reqAllowed: allowedAcc,
+            reqDenied: deniedAcc,
+            avgLatencyMs: Math.round((totalLatencyAcc / (i + 1)) * 100) / 100,
+            timestamp: new Date().toLocaleTimeString(),
+          });
+        } catch (callErr: any) {
+          deniedAcc++;
+          setTestBatches(prev => prev.map(b => {
+            if (b.id !== batchId) return b;
+            const updated = [...b.results];
+            updated[i] = {
+              id: `${batchId}-${i}`,
+              index: i + 1,
+              status: 'ERROR',
+              decision: 'DENY',
+              remaining: 0,
+              latencyMs: 0,
+              bucketKey: resolvedBucketKey,
+              timestamp: new Date().toISOString(),
+            };
+            return {
+              ...b,
+              denied: deniedAcc,
+              results: updated,
+            };
+          }));
+          if (callErr.isAuthError || callErr.status === 401 || callErr.status === 403) {
+            showAuthNotification(callErr.message || "Authentication Required (401): Missing or invalid API key.");
+            break;
+          }
+        }
+
         if (i < count - 1) {
-          // Brief stagger between sequential calls
           await new Promise(r => setTimeout(r, 60));
         }
       }
-      recordBatchResults('Burst', results);
     } catch (err: any) {
-      if (err.isAuthError || err.status === 401 || err.status === 403) {
-        showAuthNotification(err.message || "Authentication Required (401): Missing or invalid API key.");
-      } else {
-        setErrorMessage(err.message || 'Burst execution interrupted');
-        if (results.length > 0) {
-          recordBatchResults('Burst', results);
-        }
-      }
+      setErrorMessage(err.message || 'Burst execution interrupted');
     } finally {
       setIsLoading(false);
     }
   };
 
+  // Progressive Concurrent Execution (Dispatches All Concurrently with Individual Row Streaming)
   const handleConcurrentTest = async () => {
     if (!validateTrialAuth()) return;
 
@@ -318,16 +522,107 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
     setIsLoading(true);
     setErrorMessage(null);
 
-    try {
-      const promises = Array.from({ length: count }, () => executeRateLimitCall());
-      const results = await Promise.all(promises);
-      recordBatchResults('Concurrent', results);
-    } catch (err: any) {
-      if (err.isAuthError || err.status === 401 || err.status === 403) {
-        showAuthNotification(err.message || "Authentication Required (401): Missing or invalid API key.");
-      } else {
-        setErrorMessage(err.message || 'Concurrent requests failed');
+    const batchId = `${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const initialItems: BatchItemResult[] = Array.from({ length: count }, (_, i) => ({
+      id: `${batchId}-${i}`,
+      index: i + 1,
+      status: 'PENDING',
+      bucketKey: resolvedBucketKey,
+    }));
+
+    const newBatch: TestBatchRun = {
+      id: batchId,
+      runType: 'Concurrent',
+      total: count,
+      allowed: 0,
+      denied: 0,
+      timestamp: new Date().toLocaleTimeString(),
+      results: initialItems,
+    };
+
+    if (autoClearBuffer) {
+      setTestBatches([newBatch]);
+    } else {
+      setTestBatches(prev => [newBatch, ...prev.slice(0, 19)]);
+    }
+
+    let allowedAcc = 0;
+    let deniedAcc = 0;
+    let totalLatencyAcc = 0;
+    let completedAcc = 0;
+
+    const promises = Array.from({ length: count }, async (_, i) => {
+      try {
+        const res = await executeRateLimitCall();
+        const isAllowed = res.decision === 'ALLOW';
+        if (isAllowed) allowedAcc++;
+        else deniedAcc++;
+        totalLatencyAcc += res.latencyMs || 0;
+        completedAcc++;
+
+        setTestBatches(prev => prev.map(b => {
+          if (b.id !== batchId) return b;
+          const updated = [...b.results];
+          updated[i] = {
+            id: `${batchId}-${i}`,
+            index: i + 1,
+            status: 'SUCCESS',
+            decision: res.decision as 'ALLOW' | 'DENY',
+            remaining: res.remaining,
+            latencyMs: res.latencyMs,
+            bucketKey: res.bucketKey || resolvedBucketKey,
+            timestamp: res.timestamp,
+          };
+          return {
+            ...b,
+            allowed: allowedAcc,
+            denied: deniedAcc,
+            results: updated,
+          };
+        }));
+
+        setBatchSummary({
+          runType: 'Concurrent',
+          totalReqMade: completedAcc,
+          reqAllowed: allowedAcc,
+          reqDenied: deniedAcc,
+          avgLatencyMs: Math.round((totalLatencyAcc / completedAcc) * 100) / 100,
+          timestamp: new Date().toLocaleTimeString(),
+        });
+        return res;
+      } catch (err: any) {
+        deniedAcc++;
+        completedAcc++;
+        setTestBatches(prev => prev.map(b => {
+          if (b.id !== batchId) return b;
+          const updated = [...b.results];
+          updated[i] = {
+            id: `${batchId}-${i}`,
+            index: i + 1,
+            status: 'ERROR',
+            decision: 'DENY',
+            remaining: 0,
+            latencyMs: 0,
+            bucketKey: resolvedBucketKey,
+            timestamp: new Date().toISOString(),
+          };
+          return {
+            ...b,
+            denied: deniedAcc,
+            results: updated,
+          };
+        }));
+        if (err.isAuthError || err.status === 401 || err.status === 403) {
+          showAuthNotification(err.message || "Authentication Required (401): Missing or invalid API key.");
+        }
+        throw err;
       }
+    });
+
+    try {
+      await Promise.allSettled(promises);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Concurrent execution interrupted');
     } finally {
       setIsLoading(false);
     }
@@ -335,7 +630,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
 
   const handleResetKey = () => {
     const newRandomId = Math.floor(1000 + Math.random() * 9000);
-    setBucketKey(`test:dev:user_${newRandomId}`);
+    setScopeUserId(`user_${newRandomId}`);
     setErrorMessage(null);
   };
 
@@ -390,7 +685,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
             Interactive Test Console
           </span>
           <span className="text-xs font-mono text-[#a1a1aa]">
-            {testMode === 'free' ? 'Public Free Demo (IP-Scoped)' : 'Trial Sandbox (Multi-tenant Redis Isolation)'}
+            {testMode === 'free' ? 'Public Demo (Pre-seeded DB Policies)' : 'Trial Sandbox (Multi-tenant Redis Isolation)'}
           </span>
         </div>
         <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#fafafa]">
@@ -399,11 +694,11 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
         <p className="text-sm text-[#a1a1aa] max-w-3xl">
           {testMode === 'free' ? (
             <>
-              Testing against public <code className="text-[#fb923c] bg-[#18181b] px-1.5 py-0.5 rounded text-xs">POST /test/rate-limit/check</code>. No authentication required (visitor IP scoped with safe boundaries).
+              Testing against pre-seeded database policies on <code className="text-[#fb923c] bg-[#18181b] px-1.5 py-0.5 rounded text-xs">POST /test/rate-limit/check</code>. No authentication required (Device quota: 1,000 lifetime checks).
             </>
           ) : (
             <>
-              Testing against trial <code className="text-[#fb923c] bg-[#18181b] px-1.5 py-0.5 rounded text-xs">POST /v1/trial/check</code> with multi-tenant cryptographic verification and tenant-scoped Redis keys.
+              Testing against trial <code className="text-[#fb923c] bg-[#18181b] px-1.5 py-0.5 rounded text-xs">POST /v1/trial/check</code> using database-defined policies and multi-tenant Redis isolation.
             </>
           )}
         </p>
@@ -427,7 +722,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
                 }`}
             >
               <Globe className="w-3.5 h-3.5" />
-              <span>Quick Free Test (Guest)</span>
+              <span>Quick Test (Pre-seeded DB Policies)</span>
             </button>
 
             <button
@@ -445,7 +740,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
                 }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Trial Test (API Key Required)</span>
+              <span>Trial Test (API Key & Customer Policies)</span>
             </button>
           </div>
 
@@ -456,7 +751,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
           }`}>
             {testMode === 'trial'
               ? '✨ Unlocked Trial Tier: Up to 500 concurrent requests & 50,000 capacity'
-              : '🛡️ Free Sandbox Tier: Up to 50 requests & 200 capacity'}
+              : '🛡️ Free Sandbox Tier: Up to 50 requests & 1,000 lifetime device checks'}
           </span>
         </div>
       </div>
@@ -549,175 +844,181 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
         </div>
       )}
 
-      {/* Main Grid: Parameters & Batch Size on Left, Live Telemetry Output on Right */}
+      {/* Main Grid: Parameters on Left, Live Progressive Telemetry Output on Right */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Col: Parameter Tuning & Request Count */}
+        {/* Left Col: Policy Selection, Scope Config & Action Triggers */}
         <div className="lg:col-span-5 bg-[#18181b] border border-white/[0.08] rounded-xl p-5 shadow-lg flex flex-col gap-4">
           <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
             <span className="text-sm font-semibold text-[#fafafa] flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-[#f97316]" />
-              Algorithm & Bucket Config
+              <Database className="w-4 h-4 text-[#f97316]" />
+              Database Policy & Scope Config
             </span>
             <button
               onClick={handleResetKey}
-              title="Generate new bucket identifier to test fresh capacity"
+              title="Generate new User ID to test fresh bucket state"
               className="flex items-center gap-1 text-xs text-[#a1a1aa] hover:text-[#fb923c] transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>New Key</span>
+              <span>New User ID</span>
             </button>
           </div>
 
-          {/* Algorithm Type Toggle */}
+          {/* Database Policy Selector */}
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-[#a1a1aa]">Algorithm Type</label>
-            <div className="grid grid-cols-2 gap-2 bg-[#131315] p-1 rounded-lg border border-white/[0.06]">
-              <button
-                type="button"
-                onClick={() => setAlgorithmType('TOKEN_BUCKET')}
-                className={`py-1.5 text-xs font-medium rounded transition-all ${algorithmType === 'TOKEN_BUCKET'
-                    ? 'bg-[#f97316] text-[#09090b] font-semibold shadow-sm'
-                    : 'text-[#a1a1aa] hover:text-[#fafafa]'
-                  }`}
-              >
-                Token Bucket
-              </button>
-              <button
-                type="button"
-                onClick={() => setAlgorithmType('ANCHORED_WINDOW')}
-                className={`py-1.5 text-xs font-medium rounded transition-all ${algorithmType === 'ANCHORED_WINDOW'
-                    ? 'bg-[#f97316] text-[#09090b] font-semibold shadow-sm'
-                    : 'text-[#a1a1aa] hover:text-[#fafafa]'
-                  }`}
-              >
-                Anchored Window
-              </button>
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-[#a1a1aa] flex items-center">
+                Target Database Policy
+                <ParamTooltip
+                  title="Database Policy Selection"
+                  desc="Select pre-seeded system policies or your customer-defined database policies. The rate limiter loads rules directly from PostgreSQL."
+                />
+              </label>
+              {isLoadingPolicies && (
+                <span className="text-[10px] text-[#fb923c] font-mono animate-pulse">Loading policies...</span>
+              )}
             </div>
-          </div>
 
-          {/* Bucket Target Key */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-[#a1a1aa]">Target Bucket Key (Redis Key)</label>
-            <input
-              type="text"
-              value={bucketKey}
-              onChange={e => setBucketKey(e.target.value)}
+            <select
+              value={selectedPolicyId}
+              onChange={e => handlePolicyChange(e.target.value)}
               className="w-full px-3 py-2 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
-            />
+            >
+              <optgroup label="Pre-seeded System Demo Policies (Default)">
+                {demoPolicies.map(pol => (
+                  <option key={pol.id} value={pol.id}>
+                    {pol.name} ({pol.endpoint} - {pol.algorithmType})
+                  </option>
+                ))}
+              </optgroup>
+
+              {testMode === 'trial' && userPolicies.length > 0 && (
+                <optgroup label="Your Custom Account Policies">
+                  {userPolicies.map(pol => (
+                    <option key={pol.id} value={pol.id}>
+                      {pol.name} ({pol.endpoint} - {pol.algorithmType})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+
+            {testMode === 'trial' && userPolicies.length === 0 && (
+              <p className="text-[10px] text-[#a1a1aa] font-mono">
+                ℹ️ No custom policies found yet. Falling back to pre-seeded demo policies.
+              </p>
+            )}
           </div>
 
-          {/* Dynamic Inputs with Hover Descriptions */}
-          {algorithmType === 'TOKEN_BUCKET' ? (
-            <div className="grid grid-cols-3 gap-3">
-              <div className="flex flex-col gap-1">
-                <div className="flex justify-between items-center">
-                  <span className="text-[11px] font-medium text-[#a1a1aa] flex items-center">
-                    Capacity
-                    <ParamTooltip
-                      title="Bucket Capacity"
-                      desc="Maximum burst capacity. Defines the peak token volume the bucket holds when idle."
-                    />
-                  </span>
-                  <span className="text-[10px] text-[#71717a]">{testMode === 'free' ? '1-200' : '1-50,000'}</span>
-                </div>
-                <input
-                  type="number"
-                  min="1"
-                  max={testMode === 'free' ? 200 : 50000}
-                  value={capacity}
-                  onChange={e => setCapacity(parseInt(e.target.value) || 1)}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
+          {/* Structured Key Scope Input Fields */}
+          <div className="flex flex-col gap-2 pt-2 border-t border-white/[0.06]">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#a1a1aa] flex items-center">
+                Key Scope Parameters
+                <ParamTooltip
+                  title="Composite Key Scoping"
+                  desc="Rate limit buckets can be partitioned by composite scopes: User ID, Client IP, and Endpoint path. Format: user:<id>:ip:<ip>:endpoint:<path>"
                 />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <div className="flex justify-between items-center">
-                  <span className="text-[11px] font-medium text-[#a1a1aa] flex items-center">
-                    Refill Rate
-                    <ParamTooltip
-                      title="Refill Rate"
-                      desc="Replenishment rate. Number of tokens replenished back into the bucket every cycle."
-                    />
-                  </span>
-                  <span className="text-[10px] text-[#71717a]">{testMode === 'free' ? '1-50' : '1-10,000'}</span>
-                </div>
-                <input
-                  type="number"
-                  min="1"
-                  max={testMode === 'free' ? 50 : 10000}
-                  value={refillRate}
-                  onChange={e => setRefillRate(parseInt(e.target.value) || 1)}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <div className="flex justify-between items-center">
-                  <span className="text-[11px] font-medium text-[#a1a1aa] flex items-center">
-                    Interval (ms)
-                    <ParamTooltip
-                      title="Refill Interval"
-                      desc="Refill frequency in milliseconds (e.g., 1000ms = 1 refill batch added per second)."
-                    />
-                  </span>
-                  <span className="text-[10px] text-[#71717a]">{testMode === 'free' ? '250ms+' : '10ms+'}</span>
-                </div>
-                <input
-                  type="number"
-                  step="50"
-                  min={testMode === 'free' ? 250 : 10}
-                  value={refillIntervalMs}
-                  onChange={e => setRefillIntervalMs(parseInt(e.target.value) || 1000)}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
-                />
-              </div>
+              </span>
+              <button
+                type="button"
+                onClick={() => setCustomKeyOverride(!customKeyOverride)}
+                className="text-[10px] font-mono text-[#fb923c] hover:underline"
+              >
+                {customKeyOverride ? "Use Structured Inputs" : "Raw Key Override"}
+              </button>
             </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1">
-                <div className="flex justify-between items-center">
-                  <span className="text-[11px] font-medium text-[#a1a1aa] flex items-center">
-                    Window Limit
-                    <ParamTooltip
-                      title="Window Limit"
-                      desc="Request quota. The maximum total requests permitted within each discrete window."
-                    />
-                  </span>
-                  <span className="text-[10px] text-[#71717a]">{testMode === 'free' ? '1-500' : '1-50,000'}</span>
-                </div>
-                <input
-                  type="number"
-                  min="1"
-                  max={testMode === 'free' ? 500 : 50000}
-                  value={windowLimit}
-                  onChange={e => setWindowLimit(parseInt(e.target.value) || 1)}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
-                />
-              </div>
 
+            {customKeyOverride ? (
               <div className="flex flex-col gap-1">
-                <div className="flex justify-between items-center">
-                  <span className="text-[11px] font-medium text-[#a1a1aa] flex items-center">
-                    Window (ms)
-                    <ParamTooltip
-                      title="Window Duration"
-                      desc="Duration of anchored window in milliseconds (e.g., 60,000ms = 1m). Counter resets across window boundary."
-                    />
-                  </span>
-                  <span className="text-[10px] text-[#71717a]">{testMode === 'free' ? '1s-5m' : '50ms-1h'}</span>
-                </div>
                 <input
-                  type="number"
-                  step="500"
-                  min={testMode === 'free' ? 1000 : 50}
-                  max={testMode === 'free' ? 300000 : 3600000}
-                  value={windowMs}
-                  onChange={e => setWindowMs(parseInt(e.target.value) || 60000)}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
+                  type="text"
+                  placeholder="e.g. user:123:ip:10.0.0.1:endpoint:/api/pay"
+                  value={manualBucketKey}
+                  onChange={e => setManualBucketKey(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
                 />
               </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] text-[#71717a] font-mono">User ID</label>
+                  <input
+                    type="text"
+                    value={scopeUserId}
+                    onChange={e => setScopeUserId(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] text-[#71717a] font-mono">Client IP</label>
+                  <input
+                    type="text"
+                    value={scopeClientIp}
+                    onChange={e => setScopeClientIp(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] text-[#71717a] font-mono">Endpoint</label>
+                  <input
+                    type="text"
+                    value={scopeEndpoint}
+                    onChange={e => setScopeEndpoint(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Live Key Scope Preview */}
+            <div className="p-2 rounded-lg bg-[#131315] border border-white/[0.06] text-[11px] font-mono text-[#a1a1aa] flex items-center justify-between overflow-hidden">
+              <span className="text-[#71717a] text-[10px]">Bucket Key:</span>
+              <span className="text-[#fb923c] truncate max-w-[260px]" title={resolvedBucketKey}>
+                {resolvedBucketKey}
+              </span>
             </div>
-          )}
+          </div>
+
+          {/* Read-only / Inspected Policy Parameters */}
+          <div className="pt-2 flex flex-col gap-2 border-t border-white/[0.06]">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#a1a1aa] flex items-center">
+                <Sliders className="w-3.5 h-3.5 mr-1 text-[#f97316]" />
+                Policy Algorithm Limits ({algorithmType === 'TOKEN_BUCKET' ? 'Token Bucket' : 'Anchored Window'})
+              </span>
+              <span className="text-[10px] text-[#71717a] font-mono">From Database</span>
+            </div>
+
+            {algorithmType === 'TOKEN_BUCKET' ? (
+              <div className="grid grid-cols-3 gap-2">
+                <div className="flex flex-col gap-1 p-2 rounded-lg bg-[#131315] border border-white/[0.05]">
+                  <span className="text-[10px] text-[#71717a] font-mono">Capacity</span>
+                  <span className="text-xs font-mono font-semibold text-[#fafafa]">{capacity} tokens</span>
+                </div>
+                <div className="flex flex-col gap-1 p-2 rounded-lg bg-[#131315] border border-white/[0.05]">
+                  <span className="text-[10px] text-[#71717a] font-mono">Refill Rate</span>
+                  <span className="text-xs font-mono font-semibold text-[#fafafa]">{refillRate} tok/interval</span>
+                </div>
+                <div className="flex flex-col gap-1 p-2 rounded-lg bg-[#131315] border border-white/[0.05]">
+                  <span className="text-[10px] text-[#71717a] font-mono">Interval</span>
+                  <span className="text-xs font-mono font-semibold text-[#fafafa]">{refillIntervalMs}ms</span>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex flex-col gap-1 p-2 rounded-lg bg-[#131315] border border-white/[0.05]">
+                  <span className="text-[10px] text-[#71717a] font-mono">Window Limit</span>
+                  <span className="text-xs font-mono font-semibold text-[#fafafa]">{windowLimit} req</span>
+                </div>
+                <div className="flex flex-col gap-1 p-2 rounded-lg bg-[#131315] border border-white/[0.05]">
+                  <span className="text-[10px] text-[#71717a] font-mono">Window Duration</span>
+                  <span className="text-xs font-mono font-semibold text-[#fafafa]">{windowMs}ms</span>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Configurable Request Count for Testing Concurrency */}
           <div className="pt-2 flex flex-col gap-2 border-t border-white/[0.06]">
@@ -726,7 +1027,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
                 Number of Requests (Batch Size)
                 <ParamTooltip
                   title="Concurrency Batch Size"
-                  desc="Number of requests dispatched during Burst or Concurrent tests. Trial mode allows up to 500 concurrent requests to test high-scale concurrency and race conditions."
+                  desc="Number of requests dispatched during Burst or Concurrent tests. Each request is progressively rendered in the live buffer with horizontal 3-dot loaders."
                 />
               </label>
               <span className="text-[11px] font-mono text-[#fb923c] font-semibold">{requestCount} req</span>
@@ -743,7 +1044,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
               />
               {/* Presets */}
               <div className="flex items-center gap-1.5 flex-wrap">
-                {(testMode === 'trial' ? [10, 50, 100, 250, 500] : [1, 5, 10, 25, 50]).map(val => (
+                {(testMode === 'trial' ? [5, 10, 25, 50, 100] : [1, 5, 10, 20, 50]).map(val => (
                   <button
                     key={val}
                     type="button"
@@ -767,7 +1068,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
                 Outage Fail-Safe Action
                 <ParamTooltip
                   title="Fail-Safe Behavior"
-                  desc="Determines how rate-limiting responds if Redis or backend services go down: FAIL_CLOSED rejects/throttles traffic to protect internal services; FAIL_OPEN allows requests through uninterrupted."
+                  desc="Determines how rate-limiting responds if Redis or backend services go down: FAIL_CLOSED rejects traffic to protect services; FAIL_OPEN allows requests through."
                 />
               </label>
               <span className={`text-[11px] font-mono font-semibold ${failMode === 'FAIL_CLOSED' ? 'text-[#f87171]' : 'text-[#4edea3]'}`}>
@@ -839,15 +1140,15 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
           )}
         </div>
 
-        {/* Right Col: Visual Results (Bucket State Summary & Separated Event Buffer) */}
+        {/* Right Col: Visual Results & Progressive Streaming Buffer */}
         <div className="lg:col-span-7 flex flex-col gap-4">
-          {/* Top Card: Current Test Batch Summary (No status code, No remaining token, Shows Total, Allowed, Denied) */}
+          {/* Top Card: Live Batch Summary Metrics */}
           <div className="bg-[#18181b] border border-white/[0.08] rounded-xl p-5 shadow-lg flex flex-col justify-between">
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
               <div className="flex items-center gap-2">
                 <Layers className="w-4 h-4 text-[#f97316]" />
                 <span className="text-xs font-mono uppercase text-[#a1a1aa] tracking-wider">
-                  Current Bucket State
+                  Live Evaluation Telemetry
                 </span>
               </div>
               {batchSummary && (
@@ -864,15 +1165,14 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
 
             {batchSummary ? (
               <div className="py-4 flex flex-col gap-4">
-                {/* 3 Metric Cards: Total Requests Made, Allowed, Denied */}
                 <div className="grid grid-cols-3 gap-3">
                   {/* Total Requests Made */}
                   <div className="bg-[#131315] border border-white/[0.08] rounded-xl p-3.5 flex flex-col justify-between shadow-inner">
-                    <span className="text-[11px] font-mono text-[#a1a1aa] uppercase tracking-wider">Total Requests</span>
+                    <span className="text-[11px] font-mono text-[#a1a1aa] uppercase tracking-wider">Dispatched</span>
                     <span className="text-2xl sm:text-3xl font-bold font-mono text-[#fafafa] mt-1">
                       {batchSummary.totalReqMade}
                     </span>
-                    <span className="text-[10px] text-[#71717a] font-mono mt-0.5">Dispatched</span>
+                    <span className="text-[10px] text-[#71717a] font-mono mt-0.5">Requests</span>
                   </div>
 
                   {/* Requests Allowed */}
@@ -885,7 +1185,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
                       {batchSummary.reqAllowed}
                     </span>
                     <span className="text-[10px] text-[#4edea3]/70 font-mono mt-0.5">
-                      {Math.round((batchSummary.reqAllowed / batchSummary.totalReqMade) * 100)}% Permitted
+                      {batchSummary.totalReqMade > 0 ? Math.round((batchSummary.reqAllowed / batchSummary.totalReqMade) * 100) : 0}% Permitted
                     </span>
                   </div>
 
@@ -899,7 +1199,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
                       {batchSummary.reqDenied}
                     </span>
                     <span className="text-[10px] text-[#f43f5e]/70 font-mono mt-0.5">
-                      {Math.round((batchSummary.reqDenied / batchSummary.totalReqMade) * 100)}% Throttled
+                      {batchSummary.totalReqMade > 0 ? Math.round((batchSummary.reqDenied / batchSummary.totalReqMade) * 100) : 0}% Throttled
                     </span>
                   </div>
                 </div>
@@ -909,11 +1209,11 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
                   <div className="w-full h-2 rounded-full bg-[#27272a] overflow-hidden flex shadow-inner">
                     <div
                       className="h-full bg-[#4edea3] transition-all duration-300"
-                      style={{ width: `${(batchSummary.reqAllowed / batchSummary.totalReqMade) * 100}%` }}
+                      style={{ width: `${batchSummary.totalReqMade > 0 ? (batchSummary.reqAllowed / batchSummary.totalReqMade) * 100 : 0}%` }}
                     />
                     <div
                       className="h-full bg-[#f43f5e] transition-all duration-300"
-                      style={{ width: `${(batchSummary.reqDenied / batchSummary.totalReqMade) * 100}%` }}
+                      style={{ width: `${batchSummary.totalReqMade > 0 ? (batchSummary.reqDenied / batchSummary.totalReqMade) * 100 : 0}%` }}
                     />
                   </div>
                 </div>
@@ -926,12 +1226,12 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
             )}
           </div>
 
-          {/* Event Stream Log Table: Grouped & Separated by Test Runs */}
+          {/* Progressive Real-time Event Stream Buffer */}
           <div className="bg-[#18181b] border border-white/[0.08] rounded-xl p-4 shadow-lg flex flex-col">
             <div className="flex items-center justify-between pb-2 mb-3 border-b border-white/[0.08]">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono text-[#a1a1aa] uppercase tracking-wider">
-                  Event Buffer ({testBatches.reduce((acc, b) => acc + b.total, 0)} Total Requests)
+                  Live Event Buffer ({testBatches.reduce((acc, b) => acc + b.total, 0)} Total Requests)
                 </span>
               </div>
 
@@ -960,7 +1260,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
 
             {testBatches.length === 0 ? (
               <p className="py-6 text-center text-xs text-[#71717a] font-mono">
-                Awaiting edge events... Trigger 1 Request, Burst, or Concurrent test to observe telemetry.
+                Awaiting edge events... Trigger 1 Request, Burst, or Concurrent test to observe streaming telemetry.
               </p>
             ) : (
               <div className="max-h-80 overflow-y-auto space-y-4 pr-1">
@@ -985,29 +1285,50 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
                       </div>
                     </div>
 
-                    {/* Batch Items */}
+                    {/* Batch Items (Real-time Progressive Streaming) */}
                     <div className="space-y-1">
                       {batch.results.map((ev, idx) => (
                         <div
-                          key={idx}
+                          key={ev.id || idx}
                           className="flex items-center justify-between px-2.5 py-1.5 rounded bg-[#18181b]/70 border border-white/[0.03] text-xs font-mono"
                         >
                           <div className="flex items-center gap-2 truncate">
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${ev.decision === 'ALLOW'
-                                  ? 'bg-[#4edea3]/15 text-[#4edea3]'
-                                  : 'bg-[#f43f5e]/15 text-[#f43f5e]'
+                            <span className="text-[10px] text-[#71717a] w-5">#{ev.index}</span>
+
+                            {ev.status === 'PENDING' ? (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#fb923c]/15 text-[#fb923c] border border-[#fb923c]/30">
+                                PENDING
+                              </span>
+                            ) : ev.status === 'ERROR' ? (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#f43f5e]/15 text-[#f43f5e] border border-[#f43f5e]/30">
+                                ERROR
+                              </span>
+                            ) : (
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                  ev.decision === 'ALLOW'
+                                    ? 'bg-[#4edea3]/15 text-[#4edea3]'
+                                    : 'bg-[#f43f5e]/15 text-[#f43f5e]'
                                 }`}
-                            >
-                              {ev.decision === 'ALLOW' ? 'ALLOWED' : 'DENIED'}
-                            </span>
+                              >
+                                {ev.decision === 'ALLOW' ? 'ALLOWED' : 'DENIED'}
+                              </span>
+                            )}
+
                             <span className="text-[#a1a1aa] truncate max-w-[140px] sm:max-w-[220px]">
                               {ev.bucketKey}
                             </span>
                           </div>
+
                           <div className="flex items-center gap-3">
-                            <RemTooltipBadge remaining={ev.remaining} />
-                            <span className="text-[#71717a]">{ev.latencyMs ?? 'X'}ms</span>
+                            {ev.status === 'PENDING' ? (
+                              <HorizontalThreeDotsLoader />
+                            ) : (
+                              <>
+                                <RemTooltipBadge remaining={ev.remaining ?? 0} />
+                                <span className="text-[#71717a]">{ev.latencyMs ?? 0}ms</span>
+                              </>
+                            )}
                           </div>
                         </div>
                       ))}

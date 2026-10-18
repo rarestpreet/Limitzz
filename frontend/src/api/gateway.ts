@@ -1,9 +1,25 @@
 import { apiFetch } from './client';
 import { DecisionResult, GatewayCheckRequest, TestRateLimitRequest, TrialRateLimitRequest } from '../types/gateway';
+import { Policy } from '../types/policy';
+
+const API_BASE = (import.meta.env.VITE_BASE_URL || '').trim();
+
+export function getGuestId(): string {
+  let guestId = localStorage.getItem('rlaas_guest_id');
+  if (!guestId) {
+    guestId = 'guest_' + Math.random().toString(36).substring(2, 12) + Date.now().toString(36);
+    localStorage.setItem('rlaas_guest_id', guestId);
+  }
+  return guestId;
+}
+
+export async function fetchDemoPolicies(): Promise<Policy[]> {
+  return apiFetch<Policy[]>('/test/rate-limit/policies');
+}
 
 export async function checkRateLimit(apiKey: string, payload: GatewayCheckRequest): Promise<DecisionResult> {
   const start = performance.now();
-  const response = await fetch('/v1/check', {
+  const response = await fetch(`${API_BASE}/v1/check`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -37,6 +53,9 @@ export async function testRateLimitDirect(payload: TestRateLimitRequest): Promis
   try {
     const data = await apiFetch<any>('/test/rate-limit/check', {
       method: 'POST',
+      headers: {
+        'X-Guest-ID': getGuestId(),
+      },
       body: JSON.stringify(payload),
     });
 
@@ -71,6 +90,7 @@ export async function trialRateLimitCheck(
   const start = performance.now();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Guest-ID': getGuestId(),
   };
 
   if (auth.apiKey) {
@@ -85,7 +105,7 @@ export async function trialRateLimitCheck(
     }
   }
 
-  const response = await fetch('/v1/trial/check', {
+  const response = await fetch(`${API_BASE}/v1/trial/check`, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),

@@ -1,22 +1,31 @@
 package com.project.limiter.service.impl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.project.limiter.algorithm.AnchoredWindowAlgorithm;
 import com.project.limiter.algorithm.TokenBucketAlgorithm;
 import com.project.limiter.config.AlgorithmConfig;
-import com.project.limiter.config.AnchoredWindowConfig;
-import com.project.limiter.config.TokenBucketConfig;
+import com.project.limiter.config.RateLimiterLimitsProperties;
+import com.project.limiter.config.SystemDemoDataInitializer;
 import com.project.limiter.dto.request.RateLimitTestRequest;
 import com.project.limiter.dto.response.Decision;
+import com.project.limiter.dto.response.PolicyResponse;
 import com.project.limiter.exception.RateLimitExceededException;
+import com.project.limiter.model.Policy;
 import com.project.limiter.model.enums.AlgorithmType;
 import com.project.limiter.model.enums.FailMode;
 import com.project.limiter.model.enums.ServiceName;
+import com.project.limiter.model.strategy.RateLimitContext;
+import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.service.RateLimiterTestService;
 import com.project.limiter.service.ServiceHealthRegistry;
+import com.project.limiter.utils.EntityMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -25,73 +34,72 @@ public class RateLimiterTestServiceImpl implements RateLimiterTestService {
 
     private final TokenBucketAlgorithm tokenBucketAlgorithm;
     private final AnchoredWindowAlgorithm anchoredWindowAlgorithm;
-    private final ObjectMapper objectMapper;
     private final ServiceHealthRegistry serviceHealthRegistry;
-
-    // Server-enforced conservative boundaries for public/unauthenticated guest testing
-    private static final long FREE_MAX_CAPACITY = 200L;
-    private static final int FREE_MAX_REFILL_RATE = 50;
-    private static final long FREE_MIN_INTERVAL_MS = 250L;
-
-    private static final long FREE_MAX_WINDOW_LIMIT = 500L;
-    private static final long FREE_MIN_WINDOW_MS = 1000L;
-    private static final long FREE_MAX_WINDOW_MS = 300000L; // 5 min max
+    private final PolicyRepository policyRepository;
+    private final RedisTemplate<String, Object> redisTemplate;
+    private final RateLimiterLimitsProperties limitsProperties;
 
     @Override
-    public Decision checkFreeRateLimit(RateLimitTestRequest request, String clientIp) {
-        // Fast-fail health check before calling Redis
-        FailMode failMode = request.getFailMode() != null
-                ? request.getFailMode()
-                : FailMode.FAIL_CLOSED;
+    public List<PolicyResponse> getDemoPolicies() {
+        return policyRepository.findByProjectId(SystemDemoDataInitializer.DEMO_PROJECT_ID)
+                .stream()
+                .map(EntityMapper::toPolicyResponse)
+                .collect(Collectors.toList());
+    }
 
+    @Override
+    public Decision checkFreeRateLimit(RateLimitTestRequest request, String clientIp, String guestId) {
+        // 1. Enforce guest lifetime quota per device/ip
+        long guestLifetimeQuota = limitsProperties.getGuest().getLifetimeQuota();
+        String sanitizedIp = (clientIp != null && !clientIp.isBlank()) ? clientIp.trim() : "anonymous";
+        String guestIdentifier = (guestId != null && !guestId.isBlank()) ? guestId.trim() : "anon";
+        String guestQuotaKey = "quota:guest:" + sanitizedIp + ":" + guestIdentifier;
+        Long guestCount = redisTemplate.opsForValue().increment(guestQuotaKey);
+        if (guestCount != null && guestCount > guestLifetimeQuota) {
+            log.warn("Guest lifetime quota exceeded for {}: count {}", guestQuotaKey, guestCount);
+            throw new IllegalArgumentException("Guest lifetime quota of " + guestLifetimeQuota + " requests for this device reached. Please create a free account to continue testing.");
+        }
+
+        // 2. Resolve DB Policy (by policyId, by endpoint, or fallback to default demo policy)
+        Policy dbPolicy = null;
+        if (request.getPolicyId() != null) {
+            dbPolicy = policyRepository.findById(request.getPolicyId()).orElse(null);
+        } else if (request.getEndpoint() != null && !request.getEndpoint().isBlank()) {
+            dbPolicy = policyRepository.findByProjectIdAndEndpoint(SystemDemoDataInitializer.DEMO_PROJECT_ID, request.getEndpoint().trim()).orElse(null);
+        }
+
+        if (dbPolicy == null) {
+            dbPolicy = policyRepository.findById(SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID)
+                    .orElseThrow(() -> new IllegalStateException("System default demo policy not found in database"));
+        }
+
+        FailMode failMode = dbPolicy.getFailMode() != null
+                ? dbPolicy.getFailMode()
+                : (request.getFailMode() != null ? request.getFailMode() : FailMode.FAIL_CLOSED);
+
+        // Fast-fail health check before calling Redis
         if (!serviceHealthRegistry.isServiceUp(ServiceName.REDIS)) {
             log.warn("Redis is DOWN in ServiceHealthRegistry. Applying fail-safe mode: {}", failMode);
             return executeFailSafe(failMode);
         }
 
-        AlgorithmType type = AlgorithmType.valueOf(request.getAlgorithmType().toUpperCase());
-        AlgorithmConfig config;
+        AlgorithmType type = dbPolicy.getAlgorithmType();
+        AlgorithmConfig config = dbPolicy.getAlgorithmConfig();
 
-        // Scope public test keys by client IP to prevent cross-visitor collision
-        String sanitizedIp = (clientIp != null && !clientIp.isBlank()) ? clientIp.trim() : "anonymous";
-        String sanitizedKey = request.getBucketKey().replaceAll("[^a-zA-Z0-9_.:-]", "");
-        if (sanitizedKey.isBlank()) {
-            sanitizedKey = "demo";
-        }
-        if (sanitizedKey.length() > 64) {
-            sanitizedKey = sanitizedKey.substring(0, 64);
-        }
-        String isolatedBucketKey = "test:free:" + sanitizedIp + ":" + sanitizedKey;
+        RateLimitContext ctx = RateLimitContext.builder()
+                .clientIp(sanitizedIp)
+                .userId(request.getUserId())
+                .endpoint(dbPolicy.getEndpoint())
+                .customHeaders(request.getCustomHeaders() != null ? request.getCustomHeaders() : Collections.emptyMap())
+                .build();
 
-        switch (type) {
-            case TOKEN_BUCKET -> {
-                TokenBucketConfig raw = objectMapper.convertValue(request.getConfig(), TokenBucketConfig.class);
-                long capacity = Math.max(1L, Math.min(FREE_MAX_CAPACITY, raw.getCapacity()));
-                int refillRate = Math.max(1, Math.min(FREE_MAX_REFILL_RATE, raw.getRefillRate()));
-                long intervalMs = Math.max(FREE_MIN_INTERVAL_MS, Math.min(60000L, raw.getRefillIntervalMs()));
-                long ttlMs = Math.max(10000L, Math.min(120000L, raw.getTtlMs() > 0 ? raw.getTtlMs() : 60000L));
+        String resolvedKey = (request.getBucketKey() != null && !request.getBucketKey().isBlank())
+                ? request.getBucketKey().trim()
+                : (dbPolicy.getKeyStrategy() != null ? dbPolicy.getKeyStrategy().resolveKey(ctx) : "guest:" + sanitizedIp);
 
-                config = TokenBucketConfig.builder()
-                        .capacity(capacity)
-                        .refillRate(refillRate)
-                        .refillIntervalMs(intervalMs)
-                        .ttlMs(ttlMs)
-                        .build();
-            }
-            case ANCHORED_WINDOW -> {
-                AnchoredWindowConfig raw = objectMapper.convertValue(request.getConfig(), AnchoredWindowConfig.class);
-                long limit = Math.max(1L, Math.min(FREE_MAX_WINDOW_LIMIT, raw.getLimit()));
-                long windowMs = Math.max(FREE_MIN_WINDOW_MS, Math.min(FREE_MAX_WINDOW_MS, raw.getWindowMs()));
+        String isolatedBucketKey = "test:demo:" + dbPolicy.getId() + ":" + resolvedKey;
 
-                config = AnchoredWindowConfig.builder()
-                        .limit(limit)
-                        .windowMs(windowMs)
-                        .build();
-            }
-            default -> throw new IllegalArgumentException("Unsupported algorithm type: " + request.getAlgorithmType());
-        }
-
-        Decision decision = null;
+        Decision decision;
         try {
             if (type == AlgorithmType.TOKEN_BUCKET) {
                 decision = tokenBucketAlgorithm.resolveRequest(isolatedBucketKey, config);

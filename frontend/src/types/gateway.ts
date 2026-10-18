@@ -1,21 +1,23 @@
 export interface TestRateLimitRequest {
-  bucketKey: string;
-  algorithmType: 'TOKEN_BUCKET' | 'ANCHORED_WINDOW';
-  config: Record<string, unknown>;
+  policyId?: string;
+  projectId?: string;
+  endpoint?: string;
+  userId?: string;
+  clientIp?: string;
+  bucketKey?: string;
   failMode?: 'FAIL_CLOSED' | 'FAIL_OPEN';
+  customHeaders?: Record<string, string>;
 }
 
 export interface TrialRateLimitRequest {
-  algorithmType: 'TOKEN_BUCKET' | 'ANCHORED_WINDOW';
-  bucketKey: string;
-  capacity?: number;
-  refillRate?: number;
-  refillIntervalMs?: number;
-  ttlMs?: number;
-  limit?: number;
-  windowMs?: number;
-  cost?: number;
+  policyId?: string;
+  projectId?: string;
+  endpoint?: string;
+  userId?: string;
+  clientIp?: string;
+  bucketKey?: string;
   failMode?: 'FAIL_CLOSED' | 'FAIL_OPEN';
+  customHeaders?: Record<string, string>;
 }
 
 export interface DecisionResult {

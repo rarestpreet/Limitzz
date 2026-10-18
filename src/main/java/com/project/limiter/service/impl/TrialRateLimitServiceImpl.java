@@ -2,7 +2,9 @@ package com.project.limiter.service.impl;
 
 import com.project.limiter.algorithm.AnchoredWindowAlgorithm;
 import com.project.limiter.algorithm.TokenBucketAlgorithm;
+import com.project.limiter.config.AlgorithmConfig;
 import com.project.limiter.config.AnchoredWindowConfig;
+import com.project.limiter.config.SystemDemoDataInitializer;
 import com.project.limiter.config.TokenBucketConfig;
 import com.project.limiter.dto.request.TrialCheckRequest;
 import com.project.limiter.dto.response.Decision;
@@ -12,15 +14,22 @@ import com.project.limiter.exception.BadCredentialsException;
 import com.project.limiter.exception.RateLimitExceededException;
 import com.project.limiter.model.ApiKey;
 import com.project.limiter.model.Customer;
+import com.project.limiter.model.Policy;
 import com.project.limiter.model.enums.AlgorithmType;
 import com.project.limiter.model.enums.FailMode;
+import com.project.limiter.model.enums.PolicyStatus;
 import com.project.limiter.model.enums.ServiceName;
+import com.project.limiter.model.strategy.RateLimitContext;
+import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.service.ApiKeyService;
 import com.project.limiter.service.ServiceHealthRegistry;
 import com.project.limiter.service.TrialRateLimitService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+
+import java.util.Collections;
+import java.util.List;
 
 @Slf4j
 @Service
@@ -31,39 +40,63 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
     private final TokenBucketAlgorithm tokenBucketAlgorithm;
     private final AnchoredWindowAlgorithm anchoredWindowAlgorithm;
     private final ServiceHealthRegistry serviceHealthRegistry;
-
-    // Server-enforced boundaries for trial users (increased to support load & concurrency tests)
-    private static final long MIN_CAPACITY = 1L;
-    private static final long MAX_CAPACITY = 100_000L;
-    private static final int MIN_REFILL_RATE = 1;
-    private static final int MAX_REFILL_RATE = 25_000;
-    private static final long MIN_REFILL_INTERVAL_MS = 10L;
-    private static final long MAX_REFILL_INTERVAL_MS = 60000L;
-
-    private static final long MIN_WINDOW_LIMIT = 1L;
-    private static final long MAX_WINDOW_LIMIT = 100_000L;
-    private static final long MIN_WINDOW_MS = 50L;
-    private static final long MAX_WINDOW_MS = 3600000L; // 1 hour max
+    private final PolicyRepository policyRepository;
 
     @Override
     public TrialRateLimitDecision checkTrialRateLimit(Customer authenticatedCustomer, String rawApiKey, TrialCheckRequest request) {
         // 1. Authenticate customer via API Key or Bearer Session Token
         Customer customer = resolveCustomer(authenticatedCustomer, rawApiKey);
 
-        FailMode failMode = request.getFailMode() != null
-                ? request.getFailMode()
-                : FailMode.FAIL_CLOSED;
-
-        // 2. Resolve Algorithm Type
-        AlgorithmType type;
-        try {
-            type = AlgorithmType.valueOf(request.getAlgorithmType().toUpperCase());
-        } catch (Exception ex) {
-            throw new IllegalArgumentException("Unsupported algorithm type: " + request.getAlgorithmType() + ". Use TOKEN_BUCKET or ANCHORED_WINDOW.");
+        // 2. Resolve DB Policy (user's policy first, fallback to pre-seeded demo policy)
+        Policy dbPolicy = null;
+        if (request.getPolicyId() != null) {
+            dbPolicy = policyRepository.findByIdAndProjectCustomerId(request.getPolicyId(), customer.getId()).orElse(null);
+            if (dbPolicy == null) {
+                // Check if it's the pre-seeded demo policy ID
+                dbPolicy = policyRepository.findById(request.getPolicyId()).orElse(null);
+            }
+        } else if (request.getEndpoint() != null && !request.getEndpoint().isBlank()) {
+            List<Policy> userPolicies = policyRepository.findByProjectCustomerIdAndEndpointAndStatus(
+                    customer.getId(), request.getEndpoint().trim(), PolicyStatus.ACTIVE);
+            if (!userPolicies.isEmpty()) {
+                dbPolicy = userPolicies.get(0);
+            } else {
+                // Fallback to pre-seeded demo policy matching endpoint
+                dbPolicy = policyRepository.findByProjectIdAndEndpoint(
+                        SystemDemoDataInitializer.DEMO_PROJECT_ID, request.getEndpoint().trim()).orElse(null);
+            }
         }
 
+        // If no policy found, fallback to system demo policy
+        if (dbPolicy == null) {
+            dbPolicy = policyRepository.findById(SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID)
+                    .orElseThrow(() -> new IllegalStateException("System default demo policy not found in database"));
+        }
+
+        FailMode failMode = (dbPolicy.getFailMode() != null)
+                ? dbPolicy.getFailMode()
+                : (request.getFailMode() != null ? request.getFailMode() : FailMode.FAIL_CLOSED);
+
+        AlgorithmType type = dbPolicy.getAlgorithmType();
+        AlgorithmConfig config = dbPolicy.getAlgorithmConfig();
+
         // 3. Namespace bucketKey per Customer to guarantee multi-tenant trial isolation
-        String sanitizedKey = request.getBucketKey().replaceAll("[^a-zA-Z0-9_.:-]", "");
+        String sanitizedKey;
+        if (request.getBucketKey() != null && !request.getBucketKey().isBlank()) {
+            sanitizedKey = request.getBucketKey().trim().replaceAll("[^a-zA-Z0-9_.:-]", "");
+        } else if (dbPolicy.getKeyStrategy() != null) {
+            RateLimitContext ctx = RateLimitContext.builder()
+                    .clientIp(request.getClientIp() != null ? request.getClientIp().trim() : "trial-ip")
+                    .userId(request.getUserId())
+                    .endpoint(dbPolicy.getEndpoint())
+                    .apiKey(rawApiKey)
+                    .customHeaders(request.getCustomHeaders() != null ? request.getCustomHeaders() : Collections.emptyMap())
+                    .build();
+            sanitizedKey = dbPolicy.getKeyStrategy().resolveKey(ctx);
+        } else {
+            sanitizedKey = "default";
+        }
+
         if (sanitizedKey.isBlank()) {
             sanitizedKey = "default";
         }
@@ -72,10 +105,15 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
         }
         String isolatedBucketKey = "trial:" + customer.getId() + ":" + sanitizedKey;
 
-        // 4. Server-enforced clamping on dynamic user configuration
-        long configuredLimit = (type == AlgorithmType.TOKEN_BUCKET)
-                ? clamp(request.getCapacity() != null ? request.getCapacity() : 10L, MIN_CAPACITY, MAX_CAPACITY)
-                : clamp(request.getLimit() != null ? request.getLimit() : 20L, MIN_WINDOW_LIMIT, MAX_WINDOW_LIMIT);
+        // 4. Resolve limits
+        long configuredLimit;
+        if (config instanceof TokenBucketConfig tb) {
+            configuredLimit = tb.getCapacity();
+        } else if (config instanceof AnchoredWindowConfig aw) {
+            configuredLimit = aw.getLimit();
+        } else {
+            configuredLimit = 10L;
+        }
 
         // Pre-check Redis Health before remote invocation
         if (!serviceHealthRegistry.isServiceUp(ServiceName.REDIS)) {
@@ -83,32 +121,11 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
             return handleTrialFailSafe(customer, failMode, configuredLimit);
         }
 
-        Decision decision = null;
-
+        Decision decision;
         try {
             if (type == AlgorithmType.TOKEN_BUCKET) {
-                long capacity = configuredLimit;
-                int refillRate = (int) clamp(request.getRefillRate() != null ? request.getRefillRate() : 2, MIN_REFILL_RATE, MAX_REFILL_RATE);
-                long intervalMs = clamp(request.getRefillIntervalMs() != null ? request.getRefillIntervalMs() : 1000L, MIN_REFILL_INTERVAL_MS, MAX_REFILL_INTERVAL_MS);
-                long ttlMs = request.getTtlMs() != null && request.getTtlMs() > 0 ? request.getTtlMs() : 60000L;
-
-                TokenBucketConfig config = TokenBucketConfig.builder()
-                        .capacity(capacity)
-                        .refillRate(refillRate)
-                        .refillIntervalMs(intervalMs)
-                        .ttlMs(ttlMs)
-                        .build();
-
                 decision = tokenBucketAlgorithm.resolveRequest(isolatedBucketKey, config);
             } else {
-                long limit = configuredLimit;
-                long windowMs = clamp(request.getWindowMs() != null ? request.getWindowMs() : 60000L, MIN_WINDOW_MS, MAX_WINDOW_MS);
-
-                AnchoredWindowConfig config = AnchoredWindowConfig.builder()
-                        .limit(limit)
-                        .windowMs(windowMs)
-                        .build();
-
                 decision = anchoredWindowAlgorithm.resolveRequest(isolatedBucketKey, config);
             }
         } catch (RateLimitExceededException ex) {
@@ -163,10 +180,6 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
 
         throw new BadCredentialsException(
                 "Trial check requires authentication: provide either an 'X-API-Key' header or 'Authorization: Bearer <session-token>'");
-    }
-
-    private long clamp(long value, long min, long max) {
-        return Math.max(min, Math.min(max, value));
     }
 
     private TrialRateLimitDecision handleTrialFailSafe(Customer customer, FailMode failMode, long configuredLimit) {
