@@ -58,3 +58,12 @@ management:
 
 cors:
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
+
+rlaas:
+  limits:
+    api-key:
+      max-active-per-customer: ${RLAAS_LIMITS_MAX_ACTIVE_KEYS:2}
+      daily-quota: ${RLAAS_LIMITS_DAILY_KEY_QUOTA:2000}
+      lifetime-quota: ${RLAAS_LIMITS_LIFETIME_KEY_QUOTA:10000}
+    guest:
+      lifetime-quota: ${RLAAS_LIMITS_GUEST_LIFETIME_QUOTA:1000}

@@ -1,5 +1,6 @@
 package com.project.limiter.service.impl;
 
+import com.project.limiter.config.RateLimiterLimitsProperties;
 import com.project.limiter.dto.request.CreateApiKeyRequest;
 import com.project.limiter.dto.response.ApiKeyCreatedResponse;
 import com.project.limiter.dto.response.ApiKeyResponse;
@@ -10,16 +11,21 @@ import com.project.limiter.model.enums.ApiKeyStatus;
 import com.project.limiter.repository.ApiKeyRepository;
 import com.project.limiter.repository.CustomerRepository;
 import com.project.limiter.service.ApiKeyService;
+import com.project.limiter.utils.EntityMapper;
+import com.project.limiter.utils.HashUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
@@ -32,9 +38,10 @@ public class ApiKeyServiceImpl implements ApiKeyService {
 
     private final ApiKeyRepository apiKeyRepository;
     private final CustomerRepository customerRepository;
+    private final RedisTemplate<String, Object> redisTemplate;
+    private final RateLimiterLimitsProperties limitsProperties;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-    private static final int MAX_ACTIVE_KEYS_PER_CUSTOMER = 5;
 
     @Override
     @Transactional
@@ -44,9 +51,10 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         Customer customer = customerRepository.findById(customerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found with ID: " + customerId));
 
+        int maxActive = limitsProperties.getApiKey().getMaxActivePerCustomer();
         long activeKeyCount = apiKeyRepository.countByCustomerIdAndStatus(customerId, ApiKeyStatus.ACTIVE);
-        if (activeKeyCount >= MAX_ACTIVE_KEYS_PER_CUSTOMER) {
-            throw new IllegalArgumentException("Maximum active API key limit reached (" + MAX_ACTIVE_KEYS_PER_CUSTOMER + ")");
+        if (activeKeyCount >= maxActive) {
+            throw new IllegalArgumentException("Maximum active API key limit reached (" + maxActive + ")");
         }
 
         // Format: rlaas_<shortCustomerIdHex><dateHex>_<secretEntropy>
@@ -59,7 +67,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         String secretEntropy = HexFormat.of().formatHex(randomBytes);
 
         String rawApiKey = publicPrefix + "_" + secretEntropy;
-        String keyHash = hashSha256(rawApiKey);
+        String keyHash = HashUtil.hashSha256(rawApiKey);
 
         ApiKey apiKey = ApiKey.builder()
                 .customer(customer)
@@ -72,7 +80,6 @@ public class ApiKeyServiceImpl implements ApiKeyService {
                 .build();
 
         ApiKey saved = apiKeyRepository.save(apiKey);
-        log.info("API key created with prefix: {}", publicPrefix);
 
         return ApiKeyCreatedResponse.builder()
                 .id(saved.getId())
@@ -89,7 +96,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         log.info("Fetching API keys for customerId: {}", customerId);
         return apiKeyRepository.findByCustomerIdAndStatusNot(customerId, ApiKeyStatus.TERMINATED)
                 .stream()
-                .map(this::mapToResponse)
+                .map(EntityMapper::toApiKeyResponse)
                 .collect(Collectors.toList());
     }
 
@@ -99,7 +106,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         log.info("Fetching API key ID: {} for customerId: {}", keyId, customerId);
         ApiKey apiKey = apiKeyRepository.findByIdAndCustomerId(keyId, customerId)
                 .orElseThrow(() -> new ResourceNotFoundException("API key not found with ID: " + keyId));
-        return mapToResponse(apiKey);
+        return EntityMapper.toApiKeyResponse(apiKey);
     }
 
     @Override
@@ -112,7 +119,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         apiKey.setStatus(status);
         apiKey.markUpdatedAt();
         ApiKey saved = apiKeyRepository.save(apiKey);
-        return mapToResponse(saved);
+        return EntityMapper.toApiKeyResponse(saved);
     }
 
     @Override
@@ -130,17 +137,23 @@ public class ApiKeyServiceImpl implements ApiKeyService {
     @Override
     @Transactional
     public ApiKey validateApiKey(String rawApiKey) {
-        if (rawApiKey == null || !rawApiKey.startsWith("rlaas_")) {
+        if (rawApiKey == null || rawApiKey.isBlank()) {
             return null;
         }
 
-        int lastUnderscore = rawApiKey.lastIndexOf('_');
-        if (lastUnderscore <= 0) {
+        // Expected format: <publicPrefix>_<secretEntropy>
+        int underscoreIdx = rawApiKey.indexOf('_');
+        if (underscoreIdx <= 0) {
             return null;
         }
+        int secondUnderscoreIdx = rawApiKey.indexOf('_', underscoreIdx + 1);
+        String prefix = (secondUnderscoreIdx > 0)
+                ? rawApiKey.substring(0, secondUnderscoreIdx)
+                : rawApiKey.substring(0, underscoreIdx);
 
-        String prefix = rawApiKey.substring(0, lastUnderscore);
-        ApiKey apiKey = apiKeyRepository.findByPrefix(prefix).orElse(null);
+        ApiKey apiKey = apiKeyRepository.findByPrefix(prefix)
+                .orElse(null);
+
         if (apiKey == null || apiKey.getStatus() != ApiKeyStatus.ACTIVE) {
             return null;
         }
@@ -149,7 +162,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
             return null;
         }
 
-        String computedHash = hashSha256(rawApiKey);
+        String computedHash = HashUtil.hashSha256(rawApiKey);
         byte[] expectedHashBytes = apiKey.getKeyHash().getBytes(StandardCharsets.UTF_8);
         byte[] actualHashBytes = computedHash.getBytes(StandardCharsets.UTF_8);
 
@@ -157,33 +170,29 @@ public class ApiKeyServiceImpl implements ApiKeyService {
             return null;
         }
 
+        long lifetimeQuota = limitsProperties.getApiKey().getLifetimeQuota();
+        if (apiKey.getUsage() >= lifetimeQuota) {
+            log.warn("Free tier quota exceeded: API key '{}' reached lifetime limit of {} requests", apiKey.getPrefix(), lifetimeQuota);
+            throw new IllegalArgumentException("API key lifetime free quota of " + lifetimeQuota + " requests exceeded.");
+        }
+
+        // Check daily quota in Redis
+        long dailyQuota = limitsProperties.getApiKey().getDailyQuota();
+        String today = LocalDate.now(ZoneOffset.UTC).toString();
+        String dailyKey = "quota:key:daily:" + apiKey.getPrefix() + ":" + today;
+        Long dailyCount = redisTemplate.opsForValue().increment(dailyKey);
+        if (dailyCount != null && dailyCount == 1L) {
+            redisTemplate.expire(dailyKey, Duration.ofDays(1));
+        }
+        if (dailyCount != null && dailyCount > dailyQuota) {
+            log.warn("Free tier daily quota exceeded: API key '{}' reached daily limit of {} requests", apiKey.getPrefix(), dailyQuota);
+            throw new IllegalArgumentException("API key daily free quota of " + dailyQuota + " requests exceeded.");
+        }
+
         // Increment usage and update last_used_at
         apiKey.setUsage(apiKey.getUsage() + 1);
         apiKey.setLastUsedAt(Instant.now());
         apiKey.markUpdatedAt();
         return apiKeyRepository.save(apiKey);
-    }
-
-    private String hashSha256(String input) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException("SHA-256 algorithm not found", e);
-        }
-    }
-
-    private ApiKeyResponse mapToResponse(ApiKey apiKey) {
-        return ApiKeyResponse.builder()
-                .id(apiKey.getId())
-                .name(apiKey.getName())
-                .prefix(apiKey.getPrefix())
-                .usage(apiKey.getUsage())
-                .status(apiKey.getStatus())
-                .expiresAt(apiKey.getExpiresAt())
-                .createdAt(apiKey.getCreatedAt())
-                .updatedAt(apiKey.getUpdatedAt())
-                .build();
     }
 }
