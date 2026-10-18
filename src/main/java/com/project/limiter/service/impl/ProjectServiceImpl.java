@@ -11,6 +11,7 @@ import com.project.limiter.model.enums.ProjectStatus;
 import com.project.limiter.repository.CustomerRepository;
 import com.project.limiter.repository.ProjectRepository;
 import com.project.limiter.service.ProjectService;
+import com.project.limiter.utils.EntityMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -52,7 +53,7 @@ public class ProjectServiceImpl implements ProjectService {
 
         Project saved = projectRepository.save(project);
         log.info("Project created with ID: {}", saved.getId());
-        return mapToResponse(saved);
+        return EntityMapper.toProjectResponse(saved);
     }
 
     @Override
@@ -61,7 +62,7 @@ public class ProjectServiceImpl implements ProjectService {
         log.info("Fetching all projects for customerId: {}", customerId);
         return projectRepository.findByCustomerId(customerId)
                 .stream()
-                .map(this::mapToResponse)
+                .map(EntityMapper::toProjectResponse)
                 .collect(Collectors.toList());
     }
 
@@ -72,7 +73,7 @@ public class ProjectServiceImpl implements ProjectService {
         Project project = projectRepository.findByIdAndCustomerId(projectId, customerId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Project not found with ID: " + projectId));
-        return mapToResponse(project);
+        return EntityMapper.toProjectResponse(project);
     }
 
     @Override
@@ -95,7 +96,7 @@ public class ProjectServiceImpl implements ProjectService {
         project.setStatus(request.getStatus());
         project.markUpdatedAt();
         Project saved = projectRepository.save(project);
-        return mapToResponse(saved);
+        return EntityMapper.toProjectResponse(saved);
     }
 
     @Override
@@ -110,17 +111,5 @@ public class ProjectServiceImpl implements ProjectService {
         project.setStatus(ProjectStatus.TERMINATED);
         project.markUpdatedAt();
         projectRepository.save(project);
-    }
-
-    private ProjectResponse mapToResponse(Project project) {
-        return ProjectResponse.builder()
-                .id(project.getId())
-                .customerId(project.getCustomer().getId())
-                .name(project.getName())
-                .status(project.getStatus())
-                .policyCount(project.getPolicies() != null ? project.getPolicies().size() : 0)
-                .createdAt(project.getCreatedAt())
-                .updatedAt(project.getUpdatedAt())
-                .build();
     }
 }

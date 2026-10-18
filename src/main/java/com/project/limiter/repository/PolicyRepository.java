@@ -1,6 +1,7 @@
 package com.project.limiter.repository;
 
 import com.project.limiter.model.Policy;
+import com.project.limiter.model.enums.PolicyStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -26,8 +27,8 @@ public interface PolicyRepository extends JpaRepository<Policy, UUID> {
 
     boolean existsByProjectIdAndEndpointAndIdNot(UUID projectId, String endpoint, UUID id);
 
-    Optional<Policy> findByProjectIdAndEndpointAndStatus(UUID projectId, String endpoint, com.project.limiter.model.enums.PolicyStatus status);
+    Optional<Policy> findByProjectIdAndEndpointAndStatus(UUID projectId, String endpoint, PolicyStatus status);
 
-    List<Policy> findByProjectCustomerIdAndEndpointAndStatus(UUID customerId, String endpoint, com.project.limiter.model.enums.PolicyStatus status);
+    List<Policy> findByProjectCustomerIdAndEndpointAndStatus(UUID customerId, String endpoint, PolicyStatus status);
 }
 

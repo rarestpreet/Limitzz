@@ -8,6 +8,7 @@ import com.project.limiter.model.Customer;
 import com.project.limiter.model.enums.CustomerAccountStatus;
 import com.project.limiter.repository.CustomerRepository;
 import com.project.limiter.service.CustomerService;
+import com.project.limiter.utils.EntityMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -27,7 +28,7 @@ public class CustomerServiceImpl implements CustomerService {
         Customer customer = customerRepository.findById(id)
                 .orElseThrow(() -> new UserNotFoundException("Customer not found with ID: " + id));
 
-        return mapToCustomerResponse(customer);
+        return EntityMapper.toCustomerResponse(customer);
     }
 
     @Override
@@ -46,7 +47,7 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setEmail(request.getEmail());
         customer.markUpdatedAt();
         Customer savedCustomer = customerRepository.save(customer);
-        return mapToCustomerResponse(savedCustomer);
+        return EntityMapper.toCustomerResponse(savedCustomer);
     }
 
     @Override
@@ -58,16 +59,5 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setStatus(CustomerAccountStatus.TERMINATED);
         customer.markUpdatedAt();
         customerRepository.save(customer);
-    }
-
-    private CustomerResponse mapToCustomerResponse(Customer customer) {
-        return CustomerResponse.builder()
-                .id(customer.getId())
-                .name(customer.getName())
-                .email(customer.getEmail())
-                .status(customer.getStatus())
-                .createdAt(customer.getCreatedAt())
-                .updatedAt(customer.getUpdatedAt())
-                .build();
     }
 }

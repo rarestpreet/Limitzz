@@ -16,6 +16,7 @@ import com.project.limiter.model.enums.PolicyStatus;
 import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.repository.ProjectRepository;
 import com.project.limiter.service.PolicyService;
+import com.project.limiter.utils.EntityMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -38,7 +39,7 @@ public class PolicyServiceImpl implements PolicyService {
     public PolicyResponse createPolicy(UUID customerId, UUID projectId, CreatePolicyRequest request) {
         log.info("Creating policy '{}' for projectId: {}, customerId: {}", request.getName(), projectId, customerId);
 
-        // Ownership check: project must belong to this customer
+        // Verify project ownership
         Project project = projectRepository.findByIdAndCustomerId(projectId, customerId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Project not found with ID: " + projectId));
@@ -46,13 +47,13 @@ public class PolicyServiceImpl implements PolicyService {
         // Validate algorithmConfig matches algorithmType
         validateConfigMatchesType(request.getAlgorithmType(), request.getAlgorithmConfig());
 
-        // Uniqueness: policy name must be unique within a project
+        // Uniqueness: name must not conflict within the same project
         if (policyRepository.existsByProjectIdAndName(projectId, request.getName())) {
             throw new DuplicateResourceException(
                     "A policy named '" + request.getName() + "' already exists in this project");
         }
 
-        // Uniqueness: endpoint must be unique within a project
+        // Uniqueness: endpoint must not conflict within the same project
         if (policyRepository.existsByProjectIdAndEndpoint(projectId, request.getEndpoint())) {
             throw new DuplicateResourceException(
                     "A policy for endpoint '" + request.getEndpoint() + "' already exists in this project");
@@ -71,7 +72,7 @@ public class PolicyServiceImpl implements PolicyService {
 
         Policy saved = policyRepository.save(policy);
         log.info("Policy created with ID: {}", saved.getId());
-        return mapToResponse(saved);
+        return EntityMapper.toPolicyResponse(saved);
     }
 
     @Override
@@ -86,7 +87,7 @@ public class PolicyServiceImpl implements PolicyService {
 
         return policyRepository.findByProjectId(projectId)
                 .stream()
-                .map(this::mapToResponse)
+                .map(EntityMapper::toPolicyResponse)
                 .collect(Collectors.toList());
     }
 
@@ -97,7 +98,7 @@ public class PolicyServiceImpl implements PolicyService {
         Policy policy = policyRepository.findByIdAndProjectCustomerId(policyId, customerId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Policy not found with ID: " + policyId));
-        return mapToResponse(policy);
+        return EntityMapper.toPolicyResponse(policy);
     }
 
     @Override
@@ -138,7 +139,7 @@ public class PolicyServiceImpl implements PolicyService {
         policy.markUpdatedAt();
 
         Policy saved = policyRepository.save(policy);
-        return mapToResponse(saved);
+        return EntityMapper.toPolicyResponse(saved);
     }
 
     @Override
@@ -153,25 +154,25 @@ public class PolicyServiceImpl implements PolicyService {
         policy.setStatus(status);
         policy.markUpdatedAt();
         Policy saved = policyRepository.save(policy);
-        return mapToResponse(saved);
+        return EntityMapper.toPolicyResponse(saved);
     }
 
     @Override
     @Transactional
     public void deletePolicy(UUID customerId, UUID policyId) {
-        log.info("Soft-deleting policyId: {} for customerId: {}", policyId, customerId);
+        log.info("Deleting policyId: {} for customerId: {}", policyId, customerId);
 
         Policy policy = policyRepository.findByIdAndProjectCustomerId(policyId, customerId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Policy not found with ID: " + policyId));
 
-        policy.setStatus(PolicyStatus.TERMINATED);
-        policy.markUpdatedAt();
-        policyRepository.save(policy);
+        policyRepository.delete(policy);
     }
 
-    // Ensures the algorithmConfig concrete type matches the declared algorithmType
     private void validateConfigMatchesType(AlgorithmType type, AlgorithmConfig config) {
+        if (config == null) {
+            throw new InvalidPolicyConfigurationException("algorithmConfig must not be null");
+        }
         if (type == AlgorithmType.TOKEN_BUCKET && !(config instanceof TokenBucketConfig)) {
             throw new InvalidPolicyConfigurationException(
                     "algorithmType is TOKEN_BUCKET but algorithmConfig does not contain valid token bucket fields " +
@@ -182,21 +183,5 @@ public class PolicyServiceImpl implements PolicyService {
                     "algorithmType is ANCHORED_WINDOW but algorithmConfig does not contain valid anchored window fields " +
                     "(limit, windowMs)");
         }
-    }
-
-    private PolicyResponse mapToResponse(Policy policy) {
-        return PolicyResponse.builder()
-                .id(policy.getId())
-                .projectId(policy.getProject().getId())
-                .name(policy.getName())
-                .endpoint(policy.getEndpoint())
-                .algorithmType(policy.getAlgorithmType())
-                .algorithmConfig(policy.getAlgorithmConfig())
-                .keyStrategy(policy.getKeyStrategy())
-                .failMode(policy.getFailMode())
-                .status(policy.getStatus())
-                .createdAt(policy.getCreatedAt())
-                .updatedAt(policy.getUpdatedAt())
-                .build();
     }
 }
