@@ -70,15 +70,6 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Copy docker-compose.prod.yml to EC2
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          source: "docker-compose.prod.yml"
-          target: "/opt/rlaas"
-
       - name: Pull Image & Restart Stack on EC2
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -105,7 +96,7 @@ jobs:
             fi
 
             # Deploy/update services (postgres, redis, backend)
-            docker compose -f docker-compose.prod.yml up -d
+            docker compose -f docker-compose.prod.yml up -d --no-deps backend
 
             echo "Deployed rlaas:${IMAGE_TAG:-latest} successfully"
 
