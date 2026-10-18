@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { loginCustomer, registerCustomer, generatePasswordOtp, resetPassword } from '../../api/auth';
+import { getGuestId } from '../../api/gateway';
 import { 
   X, 
   LogIn, 
@@ -91,6 +92,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         name: registerName,
         email: registerEmail,
         password: registerPassword,
+        fingerprint: getGuestId(),
       });
 
       // Auto login immediately

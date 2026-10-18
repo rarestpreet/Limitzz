@@ -9,7 +9,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "customers")
+@Table(name = "customers", indexes = {
+        @Index(name = "idx_customers_reg_fingerprint", columnList = "registration_fingerprint")
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -29,6 +31,9 @@ public class Customer extends BaseModel {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 30)
     private CustomerAccountStatus status;
+
+    @Column(name = "registration_fingerprint", length = 255)
+    private String registrationFingerprint;
 
     @OneToMany(mappedBy = "customer", fetch = FetchType.LAZY)
     @Builder.Default

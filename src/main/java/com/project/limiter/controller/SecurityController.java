@@ -7,46 +7,56 @@ import com.project.limiter.dto.request.RegisterRequest;
 import com.project.limiter.dto.response.CustomerResponse;
 import com.project.limiter.dto.response.LoginResponse;
 import com.project.limiter.service.SecurityService;
+import com.project.limiter.utils.ClientIpUtil;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 
 @RestController
+@RequestMapping("/auth")
 @RequiredArgsConstructor
 public class SecurityController {
 
     private final SecurityService securityService;
 
-    @PostMapping({"/auth/register", "/customers/register"})
-    public ResponseEntity<CustomerResponse> register(@Valid @RequestBody RegisterRequest request) {
-        CustomerResponse response = securityService.register(request);
+    @PostMapping("/register")
+    public ResponseEntity<CustomerResponse> register(
+            @Valid @RequestBody RegisterRequest request,
+            HttpServletRequest servletRequest) {
+        String clientIp = ClientIpUtil.extractClientIp(servletRequest);
+        CustomerResponse response = securityService.register(request, clientIp);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @PostMapping({"/auth/login", "/customers/login"})
+    @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         LoginResponse response = securityService.login(request);
         return ResponseEntity.ok(response);
     }
 
-    @PostMapping({"/auth/password-otp-generate", "/customers/password-otp-generate"})
+    @PostMapping("/password-otp-generate")
     public ResponseEntity<String> generatePasswordOtp(@Valid @RequestBody OtpRequestDto request) {
         securityService.generatePasswordOtp(request);
         return ResponseEntity.ok("OTP sent successfully to email");
     }
 
-    @PostMapping({"/auth/password-reset", "/customers/password-reset"})
+    @PostMapping("/password-reset")
     public ResponseEntity<String> resetPassword(@Valid @RequestBody PasswordResetRequest request) {
         securityService.resetPassword(request);
         return ResponseEntity.ok("Password reset successfully");
     }
 
-    @PostMapping({"/auth/logout", "/customers/logout"})
+    @PostMapping("/logout")
     public ResponseEntity<String> logout(@RequestHeader(value = AUTHORIZATION, required = false) String authHeader) {
         if (authHeader != null && !authHeader.isBlank()) {
             securityService.logout(authHeader);

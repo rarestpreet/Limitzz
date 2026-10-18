@@ -15,6 +15,8 @@ import com.project.limiter.model.enums.CustomerAccountStatus;
 import com.project.limiter.repository.CustomerRepository;
 import com.project.limiter.service.EmailService;
 import com.project.limiter.service.SecurityService;
+import com.project.limiter.utils.EntityMapper;
+import com.project.limiter.utils.HashUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -41,9 +43,26 @@ public class SecurityServiceImpl implements SecurityService {
 
     @Override
     public CustomerResponse register(RegisterRequest request) {
-        log.info("Registering new customer with email: {}", request.getEmail());
+        return register(request, "unknown");
+    }
+
+    @Override
+    public CustomerResponse register(RegisterRequest request, String clientIp) {
+        log.info("Registering new customer with email: {} from ip: {}", request.getEmail(), clientIp);
         if (customerRepository.findByEmail(request.getEmail()).isPresent()) {
             throw new EmailAlreadyExistException("Email " + request.getEmail() + " is already registered");
+        }
+
+        // Anti-abuse: compute registration fingerprint from IP and client fingerprint
+        String ipPart = (clientIp != null && !clientIp.isBlank()) ? clientIp.trim() : "unknown";
+        String fpPart = (request.getFingerprint() != null && !request.getFingerprint().isBlank())
+                ? request.getFingerprint().trim()
+                : "guest-default";
+        String registrationFingerprint = HashUtil.hashSha256(ipPart + ":" + fpPart);
+
+        if (customerRepository.existsByRegistrationFingerprint(registrationFingerprint)) {
+            log.warn("Free tier abuse detected: duplicate account registration attempted for fingerprint: {}", registrationFingerprint);
+            throw new IllegalArgumentException("An account has already been registered from this device or network. Free tier is limited to one account per user.");
         }
 
         String hashedPassword = passwordEncoder.encode(request.getPassword());
@@ -52,10 +71,11 @@ public class SecurityServiceImpl implements SecurityService {
                 .email(request.getEmail())
                 .password(hashedPassword)
                 .status(CustomerAccountStatus.ACTIVE)
+                .registrationFingerprint(registrationFingerprint)
                 .build();
 
         Customer saved = customerRepository.save(customer);
-        return mapToCustomerResponse(saved);
+        return EntityMapper.toCustomerResponse(saved);
     }
 
     @Override
@@ -133,16 +153,5 @@ public class SecurityServiceImpl implements SecurityService {
         log.info("Logging out customer session for token: {}", token);
         String sessionKey = "session:" + token;
         redisTemplate.delete(sessionKey);
-    }
-
-    private CustomerResponse mapToCustomerResponse(Customer customer) {
-        return CustomerResponse.builder()
-                .id(customer.getId())
-                .name(customer.getName())
-                .email(customer.getEmail())
-                .status(customer.getStatus())
-                .createdAt(customer.getCreatedAt())
-                .updatedAt(customer.getUpdatedAt())
-                .build();
     }
 }

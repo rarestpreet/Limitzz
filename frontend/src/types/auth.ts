@@ -18,6 +18,7 @@ export interface RegisterRequest {
   name: string;
   email: string;
   password: string;
+  fingerprint?: string;
 }
 
 export interface LoginRequest {

@@ -11,6 +11,8 @@ public interface SecurityService {
 
     CustomerResponse register(RegisterRequest request);
 
+    CustomerResponse register(RegisterRequest request, String clientIp);
+
     LoginResponse login(LoginRequest request);
 
     void generatePasswordOtp(OtpRequestDto request);
