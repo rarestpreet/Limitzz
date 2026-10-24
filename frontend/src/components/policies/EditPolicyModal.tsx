@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { updatePolicy } from '../../api/policies';
 import { AlgorithmType, FailMode, KeyStrategyConfig, Policy, PolicyStatus, UpdatePolicyRequest } from '../../types/policy';
-import { Edit3, X, AlertCircle, ShieldAlert, Cpu } from 'lucide-react';
+import { Edit3, X, AlertCircle, ShieldAlert } from 'lucide-react';
+import { LIMIT_TYPE_HINT } from '../../utils/policyFormat';
 import { KeyStrategySelector } from './KeyStrategySelector';
 
 interface EditPolicyModalProps {
@@ -106,34 +107,34 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#09090b]/80 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060505]/80 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto">
       <div 
-        className="w-full max-w-xl bg-[#18181b] border border-white/[0.12] rounded-2xl shadow-2xl p-6 flex flex-col gap-4 my-8"
+        className="w-full max-w-xl sheet p-6 flex flex-col gap-4 my-8"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#fb923c]/20 border border-[#fb923c]/40 flex items-center justify-center text-[#fb923c]">
+            <div className="w-8 h-8 flex items-center justify-center bg-[#ef233c] text-[#060505] chamfer chamfer-sm">
               <Edit3 className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-[#fafafa]">Edit Policy Configuration</h3>
-              <span className="text-[11px] text-[#fb923c] font-mono">
+              <h3 className="font-[family-name:var(--font-display)] uppercase text-lg font-bold tracking-wide text-[#f2efe9]">Edit policy</h3>
+              <span className="text-[11px] text-[#ff5a36] font-mono">
                 Project: {projectName} · Policy: {policy.name}
               </span>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-[#a1a1aa] hover:text-[#fafafa] hover:bg-white/[0.06] transition-colors"
+            className="p-1 text-[#8f8a85] hover:text-[#f2efe9] hover:bg-white/[0.06] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {error && (
-          <div className="flex items-center gap-2 p-3 rounded-lg bg-[#f43f5e]/10 border border-[#f43f5e]/30 text-[#f43f5e] text-xs">
+          <div className="flex items-center gap-2 p-3 border-l-2 border-[#f43f5e] bg-[#93000a]/15 text-[#ffdad6] text-xs">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
@@ -144,66 +145,64 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
           {/* Policy Name & Route */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="flex flex-col gap-1">
-              <label className="font-medium text-[#a1a1aa]">Policy Name</label>
+              <label className="field-label">Name</label>
               <input
                 type="text"
                 required
                 value={name}
                 onChange={e => setName(e.target.value)}
                 placeholder="e.g. standard-auth-limiter"
-                className="px-3 py-2 rounded-lg bg-[#131315] border border-white/[0.1] text-xs text-[#fafafa] focus:outline-none focus:border-[#fb923c]"
+                className="field"
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="font-medium text-[#a1a1aa]">API Route Endpoint</label>
+              <label className="field-label">Endpoint</label>
               <input
                 type="text"
                 required
                 value={endpoint}
                 onChange={e => setEndpoint(e.target.value)}
                 placeholder="/api/v1/auth/login"
-                className="px-3 py-2 rounded-lg bg-[#131315] border border-white/[0.1] font-mono text-xs text-[#fafafa] focus:outline-none focus:border-[#fb923c]"
+                className="field font-mono"
               />
             </div>
           </div>
 
           {/* Algorithm Type Selection */}
           <div className="flex flex-col gap-1.5">
-            <label className="font-medium text-[#a1a1aa]">Rate Limiting Engine Algorithm</label>
+            <label className="field-label">Limit type</label>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setAlgorithmType('TOKEN_BUCKET')}
-                className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${
+                className={`p-3 border text-left flex flex-col gap-1 transition-colors ${
                   algorithmType === 'TOKEN_BUCKET'
-                    ? 'bg-[#fb923c]/10 border-[#fb923c] text-[#fafafa]'
-                    : 'bg-[#131315] border-white/[0.08] text-[#a1a1aa] hover:border-white/[0.2]'
+                    ? 'bg-[#ef233c]/[0.06] border-[#ef233c] text-[#f2efe9] shadow-[inset_3px_0_0_0_#ef233c]'
+                    : 'bg-[#080606] border-white/[0.1] text-[#8f8a85] hover:border-white/[0.25]'
                 }`}
               >
-                <div className="flex items-center gap-1.5 font-bold text-xs text-[#fb923c]">
-                  <Cpu className="w-3.5 h-3.5" />
-                  <span>Token Bucket</span>
+                <div className="flex items-center gap-1.5 font-mono uppercase tracking-[0.1em] text-xs text-[#f2efe9]">
+                  <span>Rate + burst</span>
                 </div>
-                <span className="text-[10px] text-[#71717a]">
-                  Smooth token refilling algorithm with burst capacity support.
+                <span className="text-[10px] text-[#77716c]">
+                  {LIMIT_TYPE_HINT.TOKEN_BUCKET}
                 </span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setAlgorithmType('ANCHORED_WINDOW')}
-                className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${
+                className={`p-3 border text-left flex flex-col gap-1 transition-colors ${
                   algorithmType === 'ANCHORED_WINDOW'
-                    ? 'bg-[#fb923c]/10 border-[#fb923c] text-[#fafafa]'
-                    : 'bg-[#131315] border-white/[0.08] text-[#a1a1aa] hover:border-white/[0.2]'
+                    ? 'bg-[#ef233c]/[0.06] border-[#ef233c] text-[#f2efe9] shadow-[inset_3px_0_0_0_#ef233c]'
+                    : 'bg-[#080606] border-white/[0.1] text-[#8f8a85] hover:border-white/[0.25]'
                 }`}
               >
-                <div className="flex items-center gap-1.5 font-bold text-xs text-[#fb923c]">
-                  <Cpu className="w-3.5 h-3.5" />
-                  <span>Anchored Window</span>
+                <div className="flex items-center gap-1.5 font-mono uppercase tracking-[0.1em] text-xs text-[#f2efe9]">
+                  <span>Fixed window</span>
                 </div>
-                <span className="text-[10px] text-[#71717a]">
-                  Fixed time-window quota counter reset at window boundary.
+                <span className="text-[10px] text-[#77716c]">
+                  {LIMIT_TYPE_HINT.ANCHORED_WINDOW}
                 </span>
               </button>
             </div>
@@ -211,31 +210,31 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
 
           {/* Algorithm Config Inputs */}
           {algorithmType === 'TOKEN_BUCKET' ? (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#131315] p-3 rounded-xl border border-white/[0.06]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#080606] p-3 border border-white/[0.08]">
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-mono text-[#a1a1aa]">Capacity</label>
+                <label className="field-label">Burst size</label>
                 <input
                   type="number"
                   min="1"
                   required
                   value={capacity}
                   onChange={e => setCapacity(Number(e.target.value))}
-                  className="px-2.5 py-1.5 rounded bg-[#18181b] border border-white/[0.1] font-mono text-xs text-[#fafafa]"
+                  className="field font-mono"
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-mono text-[#a1a1aa]">Refill Rate</label>
+                <label className="field-label">Requests</label>
                 <input
                   type="number"
                   min="1"
                   required
                   value={refillRate}
                   onChange={e => setRefillRate(Number(e.target.value))}
-                  className="px-2.5 py-1.5 rounded bg-[#18181b] border border-white/[0.1] font-mono text-xs text-[#fafafa]"
+                  className="field font-mono"
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-mono text-[#a1a1aa]">Interval (ms)</label>
+                <label className="field-label">Per (ms)</label>
                 <input
                   type="number"
                   min="10"
@@ -243,11 +242,11 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
                   required
                   value={refillIntervalMs}
                   onChange={e => setRefillIntervalMs(Number(e.target.value))}
-                  className="px-2.5 py-1.5 rounded bg-[#18181b] border border-white/[0.1] font-mono text-xs text-[#fafafa]"
+                  className="field font-mono"
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-mono text-[#a1a1aa]">Key TTL (ms)</label>
+                <label className="field-label">Idle expiry (ms)</label>
                 <input
                   type="number"
                   min="1000"
@@ -255,25 +254,25 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
                   required
                   value={ttlMs}
                   onChange={e => setTtlMs(Number(e.target.value))}
-                  className="px-2.5 py-1.5 rounded bg-[#18181b] border border-white/[0.1] font-mono text-xs text-[#fafafa]"
+                  className="field font-mono"
                 />
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3 bg-[#131315] p-3 rounded-xl border border-white/[0.06]">
+            <div className="grid grid-cols-2 gap-3 bg-[#080606] p-3 border border-white/[0.08]">
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-mono text-[#a1a1aa]">Max Requests (Limit)</label>
+                <label className="field-label">Requests</label>
                 <input
                   type="number"
                   min="1"
                   required
                   value={windowLimit}
                   onChange={e => setWindowLimit(Number(e.target.value))}
-                  className="px-2.5 py-1.5 rounded bg-[#18181b] border border-white/[0.1] font-mono text-xs text-[#fafafa]"
+                  className="field font-mono"
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-mono text-[#a1a1aa]">Window Duration (ms)</label>
+                <label className="field-label">Window (ms)</label>
                 <input
                   type="number"
                   min="100"
@@ -281,7 +280,7 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
                   required
                   value={windowMs}
                   onChange={e => setWindowMs(Number(e.target.value))}
-                  className="px-2.5 py-1.5 rounded bg-[#18181b] border border-white/[0.1] font-mono text-xs text-[#fafafa]"
+                  className="field font-mono"
                 />
               </div>
             </div>
@@ -294,44 +293,44 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Fail Mode */}
             <div className="flex flex-col gap-1.5">
-              <label className="font-medium text-[#a1a1aa]">Failure Mode (Circuit Breaker)</label>
-              <div className="grid grid-cols-2 gap-1.5 bg-[#131315] p-1 rounded-lg border border-white/[0.06]">
+              <label className="field-label">If a decision can’t be made</label>
+              <div className="grid grid-cols-2 border border-white/[0.12]">
                 <button
                   type="button"
                   onClick={() => setFailMode('FAIL_OPEN')}
-                  className={`py-1.5 text-xs font-mono rounded transition-all ${
+                  className={`py-2 text-xs font-mono uppercase tracking-[0.08em] transition-colors ${
                     failMode === 'FAIL_OPEN'
-                      ? 'bg-[#4edea3]/20 text-[#4edea3] font-bold border border-[#4edea3]/40'
-                      : 'text-[#a1a1aa] hover:text-[#fafafa]'
+                      ? 'bg-[#4edea3]/10 text-[#4edea3] font-bold shadow-[inset_0_-2px_0_0_#4edea3]'
+                      : 'text-[#8f8a85] hover:text-[#f2efe9]'
                   }`}
                 >
-                  FAIL_OPEN
+                  Allow
                 </button>
                 <button
                   type="button"
                   onClick={() => setFailMode('FAIL_CLOSED')}
-                  className={`py-1.5 text-xs font-mono rounded transition-all ${
+                  className={`py-2 text-xs font-mono uppercase tracking-[0.08em] transition-colors ${
                     failMode === 'FAIL_CLOSED'
-                      ? 'bg-[#f43f5e]/20 text-[#f43f5e] font-bold border border-[#f43f5e]/40'
-                      : 'text-[#a1a1aa] hover:text-[#fafafa]'
+                      ? 'bg-[#f43f5e]/10 text-[#f43f5e] font-bold shadow-[inset_0_-2px_0_0_#f43f5e]'
+                      : 'text-[#8f8a85] hover:text-[#f2efe9]'
                   }`}
                 >
-                  FAIL_CLOSED
+                  Block
                 </button>
               </div>
             </div>
 
-            {/* Policy Status */}
+            {/* Status */}
             <div className="flex flex-col gap-1.5">
-              <label className="font-medium text-[#a1a1aa]">Policy Status</label>
-              <div className="grid grid-cols-2 gap-1.5 bg-[#131315] p-1 rounded-lg border border-white/[0.06]">
+              <label className="field-label">Status</label>
+              <div className="grid grid-cols-2 border border-white/[0.12]">
                 <button
                   type="button"
                   onClick={() => setStatus('ACTIVE')}
-                  className={`py-1.5 text-xs font-mono rounded transition-all ${
+                  className={`py-2 text-xs font-mono uppercase tracking-[0.08em] transition-colors ${
                     status === 'ACTIVE'
-                      ? 'bg-[#4edea3]/20 text-[#4edea3] font-bold border border-[#4edea3]/40'
-                      : 'text-[#a1a1aa] hover:text-[#fafafa]'
+                      ? 'bg-[#4edea3]/10 text-[#4edea3] font-bold shadow-[inset_0_-2px_0_0_#4edea3]'
+                      : 'text-[#8f8a85] hover:text-[#f2efe9]'
                   }`}
                 >
                   ACTIVE
@@ -339,10 +338,10 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setStatus('INACTIVE')}
-                  className={`py-1.5 text-xs font-mono rounded transition-all ${
+                  className={`py-2 text-xs font-mono uppercase tracking-[0.08em] transition-colors ${
                     status === 'INACTIVE'
-                      ? 'bg-[#fb923c]/20 text-[#fb923c] font-bold border border-[#fb923c]/40'
-                      : 'text-[#a1a1aa] hover:text-[#fafafa]'
+                      ? 'bg-[#ff5a36]/10 text-[#ff5a36] font-bold shadow-[inset_0_-2px_0_0_#ff5a36]'
+                      : 'text-[#8f8a85] hover:text-[#f2efe9]'
                   }`}
                 >
                   INACTIVE
@@ -357,16 +356,16 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="px-4 py-2 rounded-lg text-xs font-medium text-[#a1a1aa] hover:text-[#fafafa] hover:bg-white/[0.04] transition-colors"
+              className="px-4 py-2 border border-white/[0.14] hover:border-white/30 text-xs font-medium text-[#8f8a85] hover:text-[#f2efe9] transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="px-4 py-2 rounded-lg text-xs font-bold bg-[#f97316] text-[#09090b] hover:bg-[#fb923c] shadow-lg shadow-[#f97316]/20 transition-all disabled:opacity-50"
+              className="px-5 py-2 bg-[#ef233c] hover:bg-[#ff3b52] press text-xs font-[family-name:var(--font-display)] font-bold uppercase tracking-[0.06em] text-[#060505] disabled:opacity-50"
             >
-              {loading ? 'Saving Changes...' : 'Update Policy'}
+              {loading ? 'Saving…' : 'Save changes'}
             </button>
           </div>
         </form>

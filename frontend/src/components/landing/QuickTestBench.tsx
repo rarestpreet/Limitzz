@@ -6,29 +6,25 @@ import { fetchPoliciesByProject } from '../../api/policies';
 import { DecisionResult, TestRateLimitRequest, TrialRateLimitRequest } from '../../types/gateway';
 import { Policy } from '../../types/policy';
 import { useAuth } from '../../context/AuthContext';
+import { SectionHead } from '../fx/SectionHead';
 import {
   Play,
   Zap,
   RotateCcw,
   Flame,
   CheckCircle,
-  XCircle,
   Clock,
-  Cpu,
   Key,
   Globe,
-  Sparkles,
   Lock,
   Unlock,
   Info,
   HelpCircle,
   AlertCircle,
   X,
-  Layers,
   Trash2,
-  Database,
-  Sliders
 } from 'lucide-react';
+import { LIMIT_TYPE_LABEL, summarizeLimit } from '../../utils/policyFormat';
 
 interface QuickTestBenchProps {
   onOpenAuth?: (tab?: 'login' | 'register') => void;
@@ -64,66 +60,46 @@ export interface TestBatchRun {
   results: BatchItemResult[];
 }
 
-// Hover Tooltip Component for parameters
+// Hover tooltip for field labels
 const ParamTooltip: React.FC<{ title: string; desc: string }> = ({ title, desc }) => {
   return (
-    <span className="group relative inline-flex items-center ml-1 cursor-help">
-      <Info className="w-3 h-3 text-[#71717a] group-hover:text-[#fb923c] transition-colors" />
-      <span className="absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 hidden group-hover:flex flex-col w-56 p-2 rounded-lg bg-[#18181b] border border-white/[0.15] text-[11px] text-[#e4e4e7] shadow-2xl z-30 pointer-events-none transition-all font-sans font-normal normal-case">
-        <span className="font-semibold text-[#fb923c] mb-0.5">{title}</span>
-        <span className="text-[#a1a1aa] leading-tight">{desc}</span>
+    <span className="group relative inline-flex items-center ml-1.5 cursor-help normal-case tracking-normal">
+      <Info className="w-3 h-3 text-[#77716c] group-hover:text-[#ff5a36] transition-colors" />
+      <span className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 hidden group-hover:flex flex-col w-60 p-2.5 bg-[#0a0808] border border-white/[0.18] text-[11px] shadow-[6px_6px_0_0_rgba(0,0,0,0.85)] z-30 pointer-events-none font-sans">
+        <span className="font-semibold text-[#f2efe9] mb-0.5">{title}</span>
+        <span className="text-[#8f8a85] leading-snug">{desc}</span>
       </span>
     </span>
   );
 };
 
-// Tooltip Component for the 'rem' field
-const RemTooltipBadge: React.FC<{ remaining: number }> = ({ remaining }) => {
-  return (
-    <span className="group relative inline-flex items-center">
-      <span className="text-[#fb923c] underline decoration-dotted decoration-[#fb923c]/50 underline-offset-2 cursor-help font-mono font-medium">
-        rem: {remaining}
-      </span>
-      <span className="absolute right-0 bottom-full mb-1.5 hidden group-hover:flex flex-col w-52 p-2 rounded-lg bg-[#1c1c1f] border border-white/[0.15] text-[11px] text-[#e4e4e7] shadow-2xl z-30 pointer-events-none font-sans font-normal normal-case">
-        <span className="font-semibold text-[#fb923c] mb-0.5">Remaining Allowance</span>
-        <span className="text-[#a1a1aa] leading-tight">
-          Number of tokens or requests remaining in the bucket/window before subsequent calls are throttled.
-        </span>
-      </span>
-    </span>
-  );
-};
+// Pending indicator for in-flight rows
+const PendingTicks: React.FC = () => (
+  <span className="flex items-center gap-1" aria-label="pending">
+    <span className="w-1 h-3 bg-[#ff5a36] animate-pulse [animation-delay:-0.3s]" />
+    <span className="w-1 h-3 bg-[#ff5a36] animate-pulse [animation-delay:-0.15s]" />
+    <span className="w-1 h-3 bg-[#ff5a36] animate-pulse" />
+  </span>
+);
 
-// Horizontal 3-Dots Animated Loader for pending progressive test rows
-const HorizontalThreeDotsLoader: React.FC = () => {
+// Why test keys expire after 10 minutes
+const WhyShortExpiry: React.FC = () => {
   return (
-    <div className="flex items-center gap-1.5 py-0.5 px-2 rounded-md bg-[#fb923c]/10 border border-[#fb923c]/20">
-      <span className="w-1.5 h-1.5 rounded-full bg-[#fb923c] animate-bounce [animation-delay:-0.3s]" />
-      <span className="w-1.5 h-1.5 rounded-full bg-[#fb923c] animate-bounce [animation-delay:-0.15s]" />
-      <span className="w-1.5 h-1.5 rounded-full bg-[#fb923c] animate-bounce" />
-    </div>
-  );
-};
-
-// Explanatory badge for why Ephemeral Keys have a short TTL
-const WhyLowTtlBadge: React.FC = () => {
-  return (
-    <div className="group relative inline-flex items-center cursor-pointer">
-      <HelpCircle className="w-3.5 h-3.5 text-[#a1a1aa] group-hover:text-[#fb923c] transition-colors" />
-      <div className="absolute right-0 top-full mt-2 hidden group-hover:flex flex-col w-72 p-3 rounded-xl bg-[#1c1c20] border border-white/[0.15] text-[11px] shadow-2xl z-40 pointer-events-none text-left">
-        <span className="font-bold text-[#fafafa] mb-1.5 flex items-center gap-1.5">
-          <Clock className="w-3.5 h-3.5 text-[#f97316]" />
-          Why a 10 Min Ephemeral TTL?
-        </span>
-        <ul className="text-[#a1a1aa] space-y-1.5 leading-normal list-disc pl-3">
-          <li><strong className="text-[#fafafa]">Sandbox Isolation:</strong> Minimizes blast radius by preventing exposure of permanent secrets in browser storage or shared demo recordings.</li>
-          <li><strong className="text-[#fafafa]">Zero Clutter:</strong> Automatically expires so temporary benchmarking keys do not crowd your active production dashboard.</li>
-          <li><strong className="text-[#fafafa]">Playground Stress-Testing:</strong> Full multi-tenant Redis throughput validation without managing long-term credential rotation.</li>
+    <div className="group relative inline-flex items-center cursor-help">
+      <HelpCircle className="w-3.5 h-3.5 text-[#8f8a85] group-hover:text-[#ff5a36] transition-colors" />
+      <div className="absolute right-0 top-full mt-2 hidden group-hover:flex flex-col w-72 p-3 bg-[#0a0808] border border-white/[0.18] text-[11px] shadow-[6px_6px_0_0_rgba(0,0,0,0.85)] z-40 pointer-events-none text-left">
+        <span className="font-semibold text-[#f2efe9] mb-1.5">Why does the test key expire in 10 minutes?</span>
+        <ul className="text-[#8f8a85] space-y-1.5 leading-normal list-disc pl-3">
+          <li>A leaked test key (screenshots, recordings) is useless after 10 minutes.</li>
+          <li>It cleans itself up, so it doesn’t clutter your key list.</li>
+          <li>For real integrations, create a long-lived key in Key Studio.</li>
         </ul>
       </div>
     </div>
   );
 };
+
+const NUMBERED = 'font-mono text-[10px] text-[#ef233c] mr-2';
 
 export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) => {
   const { isAuthenticated, user } = useAuth();
@@ -251,7 +227,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
 
   const handleGenerateEphemeralKey = async () => {
     if (!isAuthenticated) {
-      showAuthNotification("Sign in or register a free account to automatically generate a 10-minute ephemeral trial key.");
+      showAuthNotification("Sign in (it's free) to create a 10-minute test key.");
       if (onOpenAuth) onOpenAuth('register');
       return;
     }
@@ -261,15 +237,15 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
     try {
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
       const resp = await createApiKey({
-        name: `Ephemeral Sandbox Key (10m TTL)`,
+        name: `Test key (10 min)`,
         expiresAt,
       });
 
       setTrialApiKey(resp.rawKey || '');
-      setEphemeralKeyFeedback("10-minute ephemeral trial key generated & attached!");
+      setEphemeralKeyFeedback("Test key created and filled in. It expires in 10 minutes.");
       setTimeout(() => setEphemeralKeyFeedback(null), 4000);
     } catch (err: any) {
-      setErrorMessage(err.message || "Failed to generate ephemeral API key.");
+      setErrorMessage(err.message || "Could not create a test key.");
     } finally {
       setIsGeneratingKey(false);
     }
@@ -308,7 +284,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
 
   const validateTrialAuth = (): boolean => {
     if (testMode === 'trial' && !trialApiKey?.trim() && !isAuthenticated) {
-      showAuthNotification("Trial testing requires authentication: please enter an API key or generate a 10-minute ephemeral key to test.");
+      showAuthNotification("Paste an API key or create a 10-minute test key to run against your policies.");
       return false;
     }
     return true;
@@ -390,8 +366,8 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
         results: [errorItem],
       } : b));
 
-      if (err.isAuthError || err.status === 401 || err.status === 403) {
-        showAuthNotification(err.message || "Authentication Required (401): Missing or invalid API key.");
+      if (err.isAuthError || err.status === 401) {
+        showAuthNotification(err.message || "That API key is missing, expired or inactive.");
       } else {
         setErrorMessage(err.message || 'Single request failed');
       }
@@ -496,8 +472,12 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
               results: updated,
             };
           }));
-          if (callErr.isAuthError || callErr.status === 401 || callErr.status === 403) {
-            showAuthNotification(callErr.message || "Authentication Required (401): Missing or invalid API key.");
+          if (callErr.isAuthError || callErr.status === 401) {
+            showAuthNotification(callErr.message || "That API key is missing, expired or inactive.");
+            break;
+          }
+          if (callErr.isQuotaError) {
+            setErrorMessage(callErr.message);
             break;
           }
         }
@@ -612,8 +592,10 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
             results: updated,
           };
         }));
-        if (err.isAuthError || err.status === 401 || err.status === 403) {
-          showAuthNotification(err.message || "Authentication Required (401): Missing or invalid API key.");
+        if (err.isAuthError || err.status === 401) {
+          showAuthNotification(err.message || "That API key is missing, expired or inactive.");
+        } else if (err.isQuotaError) {
+          setErrorMessage(err.message);
         }
         throw err;
       }
@@ -634,192 +616,164 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
     setErrorMessage(null);
   };
 
+  const canRun = !(testMode === 'trial' && !trialApiKey?.trim() && !isAuthenticated);
+  const selectedPolicy = [...demoPolicies, ...userPolicies].find(p => p.id === selectedPolicyId);
+  const limitSummary = selectedPolicy
+    ? summarizeLimit(selectedPolicy)
+    : summarizeLimit({
+        algorithmType,
+        algorithmConfig:
+          algorithmType === 'TOKEN_BUCKET'
+            ? { capacity, refillRate, refillIntervalMs }
+            : { limit: windowLimit, windowMs },
+      });
+  const pct = (n: number) => (batchSummary && batchSummary.totalReqMade > 0 ? Math.round((n / batchSummary.totalReqMade) * 100) : 0);
+
   return (
-    <section id="quick-test-section" className="w-full py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto relative">
-      {/* Short TTL Popup / Toast for Real Auth Reasons */}
+    <section id="quick-test-section" className="w-full py-24 px-4 sm:px-6 lg:px-8 max-w-site mx-auto relative">
+      {/* Auth / key-required toast */}
       {authPopup && (
-        <div className="fixed top-20 right-6 z-50 max-w-md w-full p-4 rounded-xl bg-[#1c1315] border border-[#f43f5e]/40 shadow-[0_10px_30px_rgba(244,63,94,0.25)] flex items-start gap-3 animate-in fade-in slide-in-from-top-4 duration-200">
-          <div className="p-2 rounded-lg bg-[#f43f5e]/20 text-[#f43f5e] flex-shrink-0 mt-0.5">
-            <AlertCircle className="w-5 h-5" />
-          </div>
+        <div className="fixed top-20 right-4 sm:right-6 z-50 max-w-sm w-[calc(100%-2rem)] p-4 sheet flex items-start gap-3 animate-in fade-in slide-in-from-top-4 duration-200">
+          <AlertCircle className="w-4 h-4 text-[#ef233c] shrink-0 mt-0.5" />
           <div className="flex-1 text-xs">
-            <div className="flex items-center justify-between mb-1">
-              <span className="font-bold text-[#fafafa] font-mono">Authentication Required</span>
-              <span className="text-[10px] text-[#a1a1aa] font-mono">Auto-dismissing...</span>
-            </div>
-            <p className="text-[#d4d4d8] leading-relaxed mb-3">
-              {authPopup.message}
-            </p>
-            <div className="flex items-center gap-2">
+            <p className="font-[family-name:var(--font-display)] uppercase font-bold text-sm text-[#f2efe9] mb-1">Key required</p>
+            <p className="text-[#c9c4bd] leading-relaxed mb-3">{authPopup.message}</p>
+            <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={handleGenerateEphemeralKey}
                 disabled={isGeneratingKey}
-                className="px-2.5 py-1 rounded bg-[#f97316] text-[#09090b] font-semibold text-[11px] hover:bg-[#fb923c] transition-colors"
+                className="px-3 py-1.5 bg-[#ef233c] hover:bg-[#ff3b52] press text-[#060505] font-[family-name:var(--font-display)] font-bold uppercase tracking-[0.06em] text-[11px]"
               >
-                {isAuthenticated ? "Generate 10m Key" : "Sign In / Register"}
+                {isAuthenticated ? 'Create test key' : 'Sign in'}
               </button>
-              <button
-                type="button"
-                onClick={() => setAuthPopup(null)}
-                className="px-2 py-1 rounded bg-[#27272a] text-[#a1a1aa] hover:text-[#fafafa] text-[11px]"
-              >
+              <button type="button" onClick={() => setAuthPopup(null)} className="text-[11px] text-[#8f8a85] hover:text-[#f2efe9]">
                 Dismiss
               </button>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setAuthPopup(null)}
-            className="text-[#71717a] hover:text-[#fafafa] transition-colors"
-          >
+          <button type="button" onClick={() => setAuthPopup(null)} className="text-[#77716c] hover:text-[#f2efe9]">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* Header & Modes */}
-      <div className="flex flex-col gap-3 mb-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="px-2 py-0.5 rounded text-[11px] font-mono uppercase tracking-wider bg-[#1f1f21] text-[#fb923c] font-semibold border border-white/[0.08]">
-            Interactive Test Console
-          </span>
-          <span className="text-xs font-mono text-[#a1a1aa]">
-            {testMode === 'free' ? 'Public Demo (Pre-seeded DB Policies)' : 'Trial Sandbox (Multi-tenant Redis Isolation)'}
-          </span>
-        </div>
-        <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#fafafa]">
-          Rate Limiter Testing Engine
-        </h2>
-        <p className="text-sm text-[#a1a1aa] max-w-3xl">
-          {testMode === 'free' ? (
-            <>
-              Testing against pre-seeded database policies on <code className="text-[#fb923c] bg-[#18181b] px-1.5 py-0.5 rounded text-xs">POST /test/rate-limit/check</code>. No authentication required (Device quota: 1,000 lifetime checks).
-            </>
-          ) : (
-            <>
-              Testing against trial <code className="text-[#fb923c] bg-[#18181b] px-1.5 py-0.5 rounded text-xs">POST /v1/trial/check</code> using database-defined policies and multi-tenant Redis isolation.
-            </>
-          )}
+      {/* Header & modes */}
+      <div className="flex flex-col gap-4 mb-8">
+        <SectionHead
+          index="02"
+          label="Test console"
+          jp="試験"
+          title="Throw traffic at it."
+          aside={
+            <span className="font-mono text-[11px] text-[#77716c] uppercase tracking-[0.18em] pb-1">
+              {testMode === 'free' ? 'Demo · no sign-in' : 'Your policies · API key'}
+            </span>
+          }
+        />
+        <p className="text-sm text-[#8f8a85] max-w-3xl">
+          {testMode === 'free'
+            ? 'Fire requests at a sample policy and watch which ones get through. No account needed. Each device gets 1,000 free checks.'
+            : 'Run the same tests against your own policies, authenticated with an API key, exactly like your backend would.'}
         </p>
 
-        {/* Mode Selector Tabs */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setTestMode('free');
-                setErrorMessage(null);
-                if (requestCount > 50) setRequestCount(10);
-                if (capacity > 200) setCapacity(10);
-                if (refillRate > 50) setRefillRate(2);
-                if (windowLimit > 500) setWindowLimit(20);
-              }}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-all ${testMode === 'free'
-                  ? 'bg-[#f97316] text-[#09090b] font-semibold shadow-[0_0_12px_rgba(249,115,22,0.3)]'
-                  : 'bg-[#18181b] text-[#a1a1aa] hover:text-[#fafafa] border border-white/[0.08]'
-                }`}
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>Quick Test (Pre-seeded DB Policies)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setTestMode('trial');
-                setErrorMessage(null);
-                if (requestCount < 10) setRequestCount(50);
-                if (capacity < 20) setCapacity(100);
-                if (refillRate < 5) setRefillRate(20);
-              }}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-all ${testMode === 'trial'
-                  ? 'bg-[#f97316] text-[#09090b] font-semibold shadow-[0_0_12px_rgba(249,115,22,0.3)]'
-                  : 'bg-[#18181b] text-[#a1a1aa] hover:text-[#fafafa] border border-white/[0.08]'
-                }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Trial Test (API Key & Customer Policies)</span>
-            </button>
+        <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3 pt-2 border-b border-white/[0.12]">
+          <div className="flex items-end gap-1 -mb-px" role="tablist">
+            {([
+              { mode: 'free', label: 'Demo', icon: Globe },
+              { mode: 'trial', label: 'Your policies', icon: Key },
+            ] as const).map(tab => {
+              const Icon = tab.icon;
+              const active = testMode === tab.mode;
+              return (
+                <button
+                  key={tab.mode}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setTestMode(tab.mode);
+                    setErrorMessage(null);
+                    if (tab.mode === 'free') {
+                      if (requestCount > 50) setRequestCount(10);
+                      if (capacity > 200) setCapacity(10);
+                      if (refillRate > 50) setRefillRate(2);
+                      if (windowLimit > 500) setWindowLimit(20);
+                    } else {
+                      if (requestCount < 10) setRequestCount(50);
+                      if (capacity < 20) setCapacity(100);
+                      if (refillRate < 5) setRefillRate(20);
+                    }
+                  }}
+                  className={`flex items-center gap-2 px-4 py-3 text-xs font-mono uppercase tracking-[0.12em] border-b-2 transition-colors ${
+                    active ? 'border-[#ef233c] text-[#f2efe9]' : 'border-transparent text-[#77716c] hover:text-[#e5e1e4]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
-          <span className={`text-[11px] font-mono px-3 py-1.5 rounded-lg border ${
-            testMode === 'trial'
-              ? 'bg-[#003824]/30 border-[#4edea3]/40 text-[#4edea3]'
-              : 'bg-[#18181b] border-white/[0.08] text-[#a1a1aa]'
-          }`}>
-            {testMode === 'trial'
-              ? '✨ Unlocked Trial Tier: Up to 500 concurrent requests & 50,000 capacity'
-              : '🛡️ Free Sandbox Tier: Up to 50 requests & 1,000 lifetime device checks'}
+          <span className="pb-3 text-[11px] font-mono text-[#77716c]">
+            {testMode === 'trial' ? 'Up to 500 requests per run' : 'Up to 50 requests per run · 1,000 checks per device'}
           </span>
         </div>
       </div>
 
-      {/* Trial Mode Mandatory Authentication Banner & Ephemeral Key Generator */}
+      {/* API key bar (your-policies mode) */}
       {testMode === 'trial' && (
-        <div className="mb-6 p-4 rounded-xl bg-[#131315] border border-white/[0.08] flex flex-col gap-3 shadow-lg">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="mb-6 panel">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-5 py-4 border-b border-white/[0.08]">
             <div className="flex items-center gap-3">
-              <div className={`p-2 rounded-lg ${isAuthenticated || trialApiKey?.trim() ? 'bg-[#4edea3]/15 text-[#4edea3]' : 'bg-[#fb923c]/15 text-[#fb923c]'}`}>
-                {isAuthenticated || trialApiKey?.trim() ? <Lock className="w-5 h-5" /> : <Unlock className="w-5 h-5" />}
-              </div>
+              {isAuthenticated || trialApiKey?.trim() ? (
+                <Lock className="w-4 h-4 text-[#4edea3]" />
+              ) : (
+                <Unlock className="w-4 h-4 text-[#ff5a36]" />
+              )}
               <div>
-                <p className="text-xs font-semibold text-[#fafafa] flex items-center gap-2">
-                  <span>
-                    {trialApiKey?.trim()
-                      ? 'Trial API Key Active'
-                      : isAuthenticated
-                        ? `Authenticated Session Active: ${user?.email || 'Customer'}`
-                        : 'API Key Required for Trial Testing'}
-                  </span>
-                  {!trialApiKey?.trim() && !isAuthenticated && (
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#f43f5e]/20 text-[#f43f5e] font-medium border border-[#f43f5e]/30">
-                      Mandatory
-                    </span>
-                  )}
+                <p className="text-sm font-semibold text-[#f2efe9]">
+                  {trialApiKey?.trim()
+                    ? 'Using the API key below'
+                    : isAuthenticated
+                      ? `Signed in as ${user?.email || 'you'}`
+                      : 'An API key is required'}
                 </p>
-                <p className="text-[11px] text-[#a1a1aa] mt-0.5">
-                  Trial mode verifies multi-tenant rate limiting using dedicated tenant namespaces in Redis. An API key is required to isolate your quotas.
-                </p>
+                <p className="text-[11px] text-[#8f8a85] mt-0.5">Checks in this mode count against the key’s daily and lifetime quota.</p>
               </div>
             </div>
 
-            {/* Actions: Ephemeral Key Button + Info Badge */}
-            <div className="flex items-center gap-2 self-start md:self-auto">
+            <div className="flex items-center gap-3 self-start md:self-auto">
               <button
                 type="button"
                 onClick={handleGenerateEphemeralKey}
                 disabled={isGeneratingKey}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#27272a] hover:bg-[#353437] text-[#fb923c] font-mono text-xs font-medium border border-[#fb923c]/30 hover:border-[#fb923c]/60 transition-all shadow-sm disabled:opacity-50 cursor-pointer"
+                className="flex items-center gap-2 px-3 py-2 border border-[#ff5a36]/40 hover:border-[#ff5a36] text-[#ff5a36] font-mono text-[11px] uppercase tracking-[0.08em] transition-colors disabled:opacity-50"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#fb923c]" />
-                <span>{isGeneratingKey ? "Generating..." : "Generate 10m Ephemeral Key"}</span>
+                <Clock className="w-3.5 h-3.5" />
+                {isGeneratingKey ? 'Creating…' : 'Create 10-minute test key'}
               </button>
-
-              <WhyLowTtlBadge />
+              <WhyShortExpiry />
             </div>
           </div>
 
-          {/* API Key Input Field */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-white/[0.06]">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 px-5 py-4">
             <div className="relative flex-1">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#71717a]">
-                <Key className="w-3.5 h-3.5" />
-              </div>
+              <Key className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#77716c] pointer-events-none" />
               <input
                 type="text"
-                placeholder={isAuthenticated ? "Enter or override X-API-Key (e.g. rlaas_...)" : "Enter mandatory X-API-Key (e.g. rlaas_...)"}
+                placeholder={isAuthenticated ? 'Paste an API key, or leave empty to use your session' : 'Paste your API key (limitzz_…)'}
                 value={trialApiKey}
                 onChange={e => setTrialApiKey(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#18181b] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316] placeholder-[#71717a]"
+                className="field font-mono pl-9"
               />
             </div>
             {trialApiKey && (
               <button
                 type="button"
                 onClick={() => setTrialApiKey('')}
-                className="px-2.5 py-2 rounded-lg bg-[#18181b] text-[#a1a1aa] hover:text-[#fafafa] text-xs font-mono border border-white/[0.08]"
+                className="px-3 py-2 border border-white/[0.14] hover:border-white/30 text-[#8f8a85] hover:text-[#f2efe9] text-xs font-mono"
               >
                 Clear
               </button>
@@ -827,7 +781,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
           </div>
 
           {ephemeralKeyFeedback && (
-            <div className="text-[11px] font-mono text-[#4edea3] flex items-center gap-1.5 animate-in fade-in duration-200">
+            <div className="px-5 pb-4 -mt-1 text-[11px] font-mono text-[#4edea3] flex items-center gap-1.5 animate-in fade-in duration-200">
               <CheckCircle className="w-3.5 h-3.5" />
               <span>{ephemeralKeyFeedback}</span>
             </div>
@@ -836,201 +790,104 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
       )}
 
       {errorMessage && (
-        <div className="mb-6 p-3 rounded-lg bg-[#f43f5e]/15 border border-[#f43f5e]/30 text-xs text-[#f43f5e] font-mono flex items-center justify-between">
+        <div className="mb-6 p-3 border-l-2 border-[#f43f5e] bg-[#93000a]/15 text-xs text-[#ffdad6] font-mono flex items-center justify-between gap-3">
           <span>{errorMessage}</span>
-          <button onClick={() => setErrorMessage(null)} className="text-[#f43f5e] hover:opacity-80">
+          <button onClick={() => setErrorMessage(null)} className="text-[#f43f5e] hover:opacity-80 shrink-0">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* Main Grid: Parameters on Left, Live Progressive Telemetry Output on Right */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Col: Policy Selection, Scope Config & Action Triggers */}
-        <div className="lg:col-span-5 bg-[#18181b] border border-white/[0.08] rounded-xl p-5 shadow-lg flex flex-col gap-4">
-          <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
-            <span className="text-sm font-semibold text-[#fafafa] flex items-center gap-2">
-              <Database className="w-4 h-4 text-[#f97316]" />
-              Database Policy & Scope Config
-            </span>
-            <button
-              onClick={handleResetKey}
-              title="Generate new User ID to test fresh bucket state"
-              className="flex items-center gap-1 text-xs text-[#a1a1aa] hover:text-[#fb923c] transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>New User ID</span>
-            </button>
-          </div>
-
-          {/* Database Policy Selector */}
-          <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {/* Left: configuration sheet */}
+        <div className="lg:col-span-5 panel panel-accent self-start">
+          {/* 01 Policy */}
+          <div className="p-5 border-b border-white/[0.08] flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-[#a1a1aa] flex items-center">
-                Target Database Policy
+              <label className="field-label flex items-center">
+                <span className={NUMBERED}>01</span>Policy
                 <ParamTooltip
-                  title="Database Policy Selection"
-                  desc="Select pre-seeded system policies or your customer-defined database policies. The rate limiter loads rules directly from PostgreSQL."
+                  title="Which policy to test"
+                  desc="Demo mode uses sample policies. In “Your policies” mode you can also pick any policy from your projects."
                 />
               </label>
-              {isLoadingPolicies && (
-                <span className="text-[10px] text-[#fb923c] font-mono animate-pulse">Loading policies...</span>
-              )}
+              {isLoadingPolicies && <span className="text-[10px] text-[#ff5a36] font-mono animate-pulse">Loading…</span>}
             </div>
 
-            <select
-              value={selectedPolicyId}
-              onChange={e => handlePolicyChange(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
-            >
-              <optgroup label="Pre-seeded System Demo Policies (Default)">
+            <select value={selectedPolicyId} onChange={e => handlePolicyChange(e.target.value)} className="field font-mono">
+              <optgroup label="Sample policies">
                 {demoPolicies.map(pol => (
                   <option key={pol.id} value={pol.id}>
-                    {pol.name} ({pol.endpoint} - {pol.algorithmType})
+                    {pol.name} · {pol.endpoint}
                   </option>
                 ))}
               </optgroup>
 
               {testMode === 'trial' && userPolicies.length > 0 && (
-                <optgroup label="Your Custom Account Policies">
+                <optgroup label="Your policies">
                   {userPolicies.map(pol => (
                     <option key={pol.id} value={pol.id}>
-                      {pol.name} ({pol.endpoint} - {pol.algorithmType})
+                      {pol.name} · {pol.endpoint}
                     </option>
                   ))}
                 </optgroup>
               )}
             </select>
 
+            <div className="flex items-baseline justify-between gap-3 font-mono text-[11px]">
+              <span className="text-[#f2efe9]">{limitSummary}</span>
+              <span className="text-[#77716c]">{LIMIT_TYPE_LABEL[algorithmType]}</span>
+            </div>
+
             {testMode === 'trial' && userPolicies.length === 0 && (
-              <p className="text-[10px] text-[#a1a1aa] font-mono">
-                ℹ️ No custom policies found yet. Falling back to pre-seeded demo policies.
-              </p>
+              <p className="text-[10.5px] text-[#77716c] font-mono">No policies in your projects yet. Using the samples.</p>
             )}
           </div>
 
-          {/* Structured Key Scope Input Fields */}
-          <div className="flex flex-col gap-2 pt-2 border-t border-white/[0.06]">
+          {/* 02 Caller */}
+          <div className="p-5 border-b border-white/[0.08] flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[#a1a1aa] flex items-center">
-                Key Scope Parameters
+              <span className="field-label flex items-center">
+                <span className={NUMBERED}>02</span>Caller
                 <ParamTooltip
-                  title="Composite Key Scoping"
-                  desc="Rate limit buckets can be partitioned by composite scopes: User ID, Client IP, and Endpoint path. Format: user:<id>:ip:<ip>:endpoint:<path>"
+                  title="Who is calling"
+                  desc="The same fields your backend sends with each check. Change the user or IP to see that each caller gets their own allowance."
                 />
               </span>
               <button
-                type="button"
-                onClick={() => setCustomKeyOverride(!customKeyOverride)}
-                className="text-[10px] font-mono text-[#fb923c] hover:underline"
+                onClick={handleResetKey}
+                title="Pick a new random user to start with a full allowance"
+                className="flex items-center gap-1 text-[11px] font-mono text-[#8f8a85] hover:text-[#ff5a36] transition-colors"
               >
-                {customKeyOverride ? "Use Structured Inputs" : "Raw Key Override"}
+                <RotateCcw className="w-3 h-3" />
+                New user
               </button>
             </div>
 
-            {customKeyOverride ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div className="flex flex-col gap-1">
-                <input
-                  type="text"
-                  placeholder="e.g. user:123:ip:10.0.0.1:endpoint:/api/pay"
-                  value={manualBucketKey}
-                  onChange={e => setManualBucketKey(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
-                />
+                <label className="text-[10px] text-[#77716c] font-mono">userId</label>
+                <input type="text" value={scopeUserId} onChange={e => setScopeUserId(e.target.value)} className="field font-mono" />
               </div>
-            ) : (
-              <div className="grid grid-cols-3 gap-2">
-                <div className="flex flex-col gap-1">
-                  <label className="text-[10px] text-[#71717a] font-mono">User ID</label>
-                  <input
-                    type="text"
-                    value={scopeUserId}
-                    onChange={e => setScopeUserId(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <label className="text-[10px] text-[#71717a] font-mono">Client IP</label>
-                  <input
-                    type="text"
-                    value={scopeClientIp}
-                    onChange={e => setScopeClientIp(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <label className="text-[10px] text-[#71717a] font-mono">Endpoint</label>
-                  <input
-                    type="text"
-                    value={scopeEndpoint}
-                    onChange={e => setScopeEndpoint(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
-                  />
-                </div>
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] text-[#77716c] font-mono">clientIp</label>
+                <input type="text" value={scopeClientIp} onChange={e => setScopeClientIp(e.target.value)} className="field font-mono" />
               </div>
-            )}
-
-            {/* Live Key Scope Preview */}
-            <div className="p-2 rounded-lg bg-[#131315] border border-white/[0.06] text-[11px] font-mono text-[#a1a1aa] flex items-center justify-between overflow-hidden">
-              <span className="text-[#71717a] text-[10px]">Bucket Key:</span>
-              <span className="text-[#fb923c] truncate max-w-[260px]" title={resolvedBucketKey}>
-                {resolvedBucketKey}
-              </span>
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] text-[#77716c] font-mono">endpoint</label>
+                <input type="text" value={scopeEndpoint} onChange={e => setScopeEndpoint(e.target.value)} className="field font-mono" />
+              </div>
             </div>
           </div>
 
-          {/* Read-only / Inspected Policy Parameters */}
-          <div className="pt-2 flex flex-col gap-2 border-t border-white/[0.06]">
+          {/* 03 Requests per run */}
+          <div className="p-5 border-b border-white/[0.08] flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[#a1a1aa] flex items-center">
-                <Sliders className="w-3.5 h-3.5 mr-1 text-[#f97316]" />
-                Policy Algorithm Limits ({algorithmType === 'TOKEN_BUCKET' ? 'Token Bucket' : 'Anchored Window'})
-              </span>
-              <span className="text-[10px] text-[#71717a] font-mono">From Database</span>
-            </div>
-
-            {algorithmType === 'TOKEN_BUCKET' ? (
-              <div className="grid grid-cols-3 gap-2">
-                <div className="flex flex-col gap-1 p-2 rounded-lg bg-[#131315] border border-white/[0.05]">
-                  <span className="text-[10px] text-[#71717a] font-mono">Capacity</span>
-                  <span className="text-xs font-mono font-semibold text-[#fafafa]">{capacity} tokens</span>
-                </div>
-                <div className="flex flex-col gap-1 p-2 rounded-lg bg-[#131315] border border-white/[0.05]">
-                  <span className="text-[10px] text-[#71717a] font-mono">Refill Rate</span>
-                  <span className="text-xs font-mono font-semibold text-[#fafafa]">{refillRate} tok/interval</span>
-                </div>
-                <div className="flex flex-col gap-1 p-2 rounded-lg bg-[#131315] border border-white/[0.05]">
-                  <span className="text-[10px] text-[#71717a] font-mono">Interval</span>
-                  <span className="text-xs font-mono font-semibold text-[#fafafa]">{refillIntervalMs}ms</span>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                <div className="flex flex-col gap-1 p-2 rounded-lg bg-[#131315] border border-white/[0.05]">
-                  <span className="text-[10px] text-[#71717a] font-mono">Window Limit</span>
-                  <span className="text-xs font-mono font-semibold text-[#fafafa]">{windowLimit} req</span>
-                </div>
-                <div className="flex flex-col gap-1 p-2 rounded-lg bg-[#131315] border border-white/[0.05]">
-                  <span className="text-[10px] text-[#71717a] font-mono">Window Duration</span>
-                  <span className="text-xs font-mono font-semibold text-[#fafafa]">{windowMs}ms</span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Configurable Request Count for Testing Concurrency */}
-          <div className="pt-2 flex flex-col gap-2 border-t border-white/[0.06]">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-[#a1a1aa] flex items-center">
-                Number of Requests (Batch Size)
-                <ParamTooltip
-                  title="Concurrency Batch Size"
-                  desc="Number of requests dispatched during Burst or Concurrent tests. Each request is progressively rendered in the live buffer with horizontal 3-dot loaders."
-                />
+              <label className="field-label flex items-center">
+                <span className={NUMBERED}>03</span>Requests per run
+                <ParamTooltip title="Requests per run" desc="How many checks Burst and Concurrent send. Single always sends one." />
               </label>
-              <span className="text-[11px] font-mono text-[#fb923c] font-semibold">{requestCount} req</span>
+              <span className="text-[11px] font-mono text-[#f2efe9] tabular-nums">{requestCount}</span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -1040,19 +897,17 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
                 max={testMode === 'trial' ? 500 : 50}
                 value={requestCount}
                 onChange={e => setRequestCount(Math.max(1, Math.min(testMode === 'trial' ? 500 : 50, parseInt(e.target.value) || 1)))}
-                className="w-24 px-3 py-1.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-mono text-[#fafafa] focus:outline-none focus:border-[#f97316]"
+                className="field font-mono !w-20"
               />
-              {/* Presets */}
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="flex flex-1 border-t border-l border-white/[0.1]">
                 {(testMode === 'trial' ? [5, 10, 25, 50, 100] : [1, 5, 10, 20, 50]).map(val => (
                   <button
                     key={val}
                     type="button"
                     onClick={() => setRequestCount(val)}
-                    className={`px-2 py-1 rounded text-[11px] font-mono transition-colors ${requestCount === val
-                        ? 'bg-[#fb923c]/20 text-[#fb923c] font-semibold border border-[#fb923c]/40'
-                        : 'bg-[#131315] text-[#a1a1aa] hover:text-[#fafafa] border border-white/[0.06]'
-                      }`}
+                    className={`flex-1 py-2 text-[11px] font-mono border-r border-b border-white/[0.1] transition-colors ${
+                      requestCount === val ? 'bg-[#ef233c] text-[#060505] font-bold' : 'text-[#8f8a85] hover:text-[#f2efe9] hover:bg-white/[0.03]'
+                    }`}
                   >
                     {val}
                   </button>
@@ -1061,282 +916,206 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
             </div>
           </div>
 
-          {/* Fail-Safe Mode Selection (User-Decided Outage Behavior) */}
-          <div className="pt-2 flex flex-col gap-2 border-t border-white/[0.06]">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-[#a1a1aa] flex items-center">
-                Outage Fail-Safe Action
-                <ParamTooltip
-                  title="Fail-Safe Behavior"
-                  desc="Determines how rate-limiting responds if Redis or backend services go down: FAIL_CLOSED rejects traffic to protect services; FAIL_OPEN allows requests through."
-                />
-              </label>
-              <span className={`text-[11px] font-mono font-semibold ${failMode === 'FAIL_CLOSED' ? 'text-[#f87171]' : 'text-[#4edea3]'}`}>
-                {failMode}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setFailMode('FAIL_CLOSED')}
-                className={`py-1.5 px-2.5 rounded-lg text-xs font-medium transition-all text-left flex items-center justify-between border cursor-pointer ${
-                  failMode === 'FAIL_CLOSED'
-                    ? 'bg-[#f87171]/15 text-[#f87171] border-[#f87171]/40'
-                    : 'bg-[#131315] text-[#71717a] hover:text-[#a1a1aa] border-white/[0.06]'
-                }`}
-              >
-                <span>Fail-Closed (Deny)</span>
-                {failMode === 'FAIL_CLOSED' && <span className="w-1.5 h-1.5 rounded-full bg-[#f87171]" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setFailMode('FAIL_OPEN')}
-                className={`py-1.5 px-2.5 rounded-lg text-xs font-medium transition-all text-left flex items-center justify-between border cursor-pointer ${
-                  failMode === 'FAIL_OPEN'
-                    ? 'bg-[#4edea3]/15 text-[#4edea3] border-[#4edea3]/40'
-                    : 'bg-[#131315] text-[#71717a] hover:text-[#a1a1aa] border-white/[0.06]'
-                }`}
-              >
-                <span>Fail-Open (Allow)</span>
-                {failMode === 'FAIL_OPEN' && <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]" />}
-              </button>
+          {/* 04 If unavailable */}
+          <div className="p-5 border-b border-white/[0.08] flex flex-col gap-2">
+            <label className="field-label flex items-center">
+              <span className={NUMBERED}>04</span>If a decision can’t be made
+              <ParamTooltip
+                title="Outage behaviour"
+                desc="On the rare occasion Limitzz can’t decide, either block the request (safer) or let it through (keeps your API up)."
+              />
+            </label>
+            <div className="grid grid-cols-2 border border-white/[0.12]">
+              {([
+                { mode: 'FAIL_CLOSED', label: 'Block', color: '#f43f5e' },
+                { mode: 'FAIL_OPEN', label: 'Allow', color: '#4edea3' },
+              ] as const).map(opt => (
+                <button
+                  key={opt.mode}
+                  type="button"
+                  onClick={() => setFailMode(opt.mode)}
+                  className={`py-2 text-xs font-mono uppercase tracking-[0.08em] transition-colors ${
+                    failMode === opt.mode ? 'font-bold' : 'text-[#77716c] hover:text-[#e5e1e4]'
+                  }`}
+                  style={failMode === opt.mode ? { color: opt.color, boxShadow: `inset 0 -2px 0 0 ${opt.color}`, background: `${opt.color}14` } : undefined}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Test Action Buttons */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
-            <button
-              onClick={handleTestSingle}
-              disabled={isLoading || (testMode === 'trial' && !trialApiKey?.trim() && !isAuthenticated)}
-              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-[#f97316] hover:bg-[#fb923c] active:bg-[#ea580c] text-[#09090b] font-semibold text-xs transition-all shadow-[0_0_16px_-2px_rgba(249,115,22,0.35)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>1 Request</span>
-            </button>
-
-            <button
-              onClick={handleBurstTest}
-              disabled={isLoading || (testMode === 'trial' && !trialApiKey?.trim() && !isAuthenticated)}
-              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-[#27272a] hover:bg-[#353437] text-[#fafafa] font-semibold text-xs border border-white/[0.1] transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <Flame className="w-3.5 h-3.5 text-[#fb923c]" />
-              <span>Burst ({requestCount}x)</span>
-            </button>
-
-            <button
-              onClick={handleConcurrentTest}
-              disabled={isLoading || (testMode === 'trial' && !trialApiKey?.trim() && !isAuthenticated)}
-              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-[#1f1f21] hover:bg-[#2a2a2c] text-[#4edea3] font-semibold text-xs border border-[#4edea3]/30 transition-all shadow-[0_0_12px_-2px_rgba(78,222,163,0.2)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <Zap className="w-3.5 h-3.5 fill-current text-[#4edea3]" />
-              <span>Concurrent ({requestCount}x)</span>
-            </button>
-          </div>
-
-          {testMode === 'trial' && !trialApiKey?.trim() && !isAuthenticated && (
-            <p className="text-[11px] text-[#fb923c] font-mono text-center">
-              * Enter an API key or generate an ephemeral key above to enable testing buttons.
+          {/* Run */}
+          <div className="p-5 flex flex-col gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button
+                onClick={handleTestSingle}
+                disabled={isLoading || !canRun}
+                className="flex items-center justify-center gap-2 py-3 px-3 bg-[#ef233c] hover:bg-[#ff3b52] press text-[#060505] font-[family-name:var(--font-display)] font-bold uppercase tracking-[0.06em] text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                Single
+              </button>
+              <button
+                onClick={handleBurstTest}
+                disabled={isLoading || !canRun}
+                className="flex items-center justify-center gap-2 py-3 px-3 border border-white/[0.16] hover:border-[#ff5a36] text-[#f2efe9] font-[family-name:var(--font-display)] font-semibold uppercase tracking-[0.06em] text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Flame className="w-3.5 h-3.5 text-[#ff5a36]" />
+                Burst ×{requestCount}
+              </button>
+              <button
+                onClick={handleConcurrentTest}
+                disabled={isLoading || !canRun}
+                className="flex items-center justify-center gap-2 py-3 px-3 border border-white/[0.16] hover:border-[#4edea3] text-[#f2efe9] font-[family-name:var(--font-display)] font-semibold uppercase tracking-[0.06em] text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Zap className="w-3.5 h-3.5 text-[#4edea3]" />
+                Parallel ×{requestCount}
+              </button>
+            </div>
+            <p className="text-[10.5px] font-mono text-[#77716c]">
+              Burst sends requests back to back. Parallel sends them all at once.
             </p>
-          )}
+            {!canRun && (
+              <p className="text-[11px] text-[#ff5a36] font-mono">Add an API key above (or create a test key) to run.</p>
+            )}
+          </div>
         </div>
 
-        {/* Right Col: Visual Results & Progressive Streaming Buffer */}
-        <div className="lg:col-span-7 flex flex-col gap-4">
-          {/* Top Card: Live Batch Summary Metrics */}
-          <div className="bg-[#18181b] border border-white/[0.08] rounded-xl p-5 shadow-lg flex flex-col justify-between">
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
-              <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-[#f97316]" />
-                <span className="text-xs font-mono uppercase text-[#a1a1aa] tracking-wider">
-                  Live Evaluation Telemetry
-                </span>
-              </div>
+        {/* Right: results */}
+        <div className="lg:col-span-7 flex flex-col gap-6">
+          <div className="panel">
+            <div className="flex items-center justify-between px-5 py-3 border-b border-white/[0.08]">
+              <span className="field-label">Last run</span>
               {batchSummary && (
-                <div className="flex items-center gap-3 text-xs font-mono">
-                  <span className="text-[#a1a1aa]">
-                    Mode: <strong className="text-[#fafafa]">{batchSummary.runType}</strong>
-                  </span>
-                  <span className="text-[#fb923c]">
-                    Avg Latency: <strong className="text-[#fafafa]">{batchSummary.avgLatencyMs}ms</strong>
-                  </span>
-                </div>
+                <span className="font-mono text-[11px] text-[#8f8a85]">
+                  {batchSummary.runType} · avg <span className="text-[#f2efe9]">{batchSummary.avgLatencyMs}ms</span>
+                </span>
               )}
             </div>
 
             {batchSummary ? (
-              <div className="py-4 flex flex-col gap-4">
-                <div className="grid grid-cols-3 gap-3">
-                  {/* Total Requests Made */}
-                  <div className="bg-[#131315] border border-white/[0.08] rounded-xl p-3.5 flex flex-col justify-between shadow-inner">
-                    <span className="text-[11px] font-mono text-[#a1a1aa] uppercase tracking-wider">Dispatched</span>
-                    <span className="text-2xl sm:text-3xl font-bold font-mono text-[#fafafa] mt-1">
+              <>
+                <dl className="grid grid-cols-3 divide-x divide-white/[0.08]">
+                  <div className="p-5">
+                    <dt className="field-label">Sent</dt>
+                    <dd className="mt-2 font-[family-name:var(--font-display)] text-4xl font-bold text-[#f2efe9] tabular-nums leading-none">
                       {batchSummary.totalReqMade}
-                    </span>
-                    <span className="text-[10px] text-[#71717a] font-mono mt-0.5">Requests</span>
+                    </dd>
                   </div>
-
-                  {/* Requests Allowed */}
-                  <div className="bg-[#4edea3]/5 border border-[#4edea3]/25 rounded-xl p-3.5 flex flex-col justify-between shadow-inner">
-                    <span className="text-[11px] font-mono text-[#4edea3] uppercase tracking-wider flex items-center gap-1">
-                      <CheckCircle className="w-3.5 h-3.5 text-[#4edea3]" />
-                      Allowed
-                    </span>
-                    <span className="text-2xl sm:text-3xl font-bold font-mono text-[#4edea3] mt-1">
+                  <div className="p-5">
+                    <dt className="field-label !text-[#4edea3]">Allowed</dt>
+                    <dd className="mt-2 font-[family-name:var(--font-display)] text-4xl font-bold text-[#4edea3] tabular-nums leading-none">
                       {batchSummary.reqAllowed}
-                    </span>
-                    <span className="text-[10px] text-[#4edea3]/70 font-mono mt-0.5">
-                      {batchSummary.totalReqMade > 0 ? Math.round((batchSummary.reqAllowed / batchSummary.totalReqMade) * 100) : 0}% Permitted
-                    </span>
+                    </dd>
+                    <dd className="mt-1 font-mono text-[10.5px] text-[#77716c]">{pct(batchSummary.reqAllowed)}%</dd>
                   </div>
-
-                  {/* Requests Denied */}
-                  <div className="bg-[#f43f5e]/5 border border-[#f43f5e]/25 rounded-xl p-3.5 flex flex-col justify-between shadow-inner">
-                    <span className="text-[11px] font-mono text-[#f43f5e] uppercase tracking-wider flex items-center gap-1">
-                      <XCircle className="w-3.5 h-3.5 text-[#f43f5e]" />
-                      Denied
-                    </span>
-                    <span className="text-2xl sm:text-3xl font-bold font-mono text-[#f43f5e] mt-1">
+                  <div className="p-5">
+                    <dt className="field-label !text-[#f43f5e]">Blocked</dt>
+                    <dd className="mt-2 font-[family-name:var(--font-display)] text-4xl font-bold text-[#f43f5e] tabular-nums leading-none">
                       {batchSummary.reqDenied}
-                    </span>
-                    <span className="text-[10px] text-[#f43f5e]/70 font-mono mt-0.5">
-                      {batchSummary.totalReqMade > 0 ? Math.round((batchSummary.reqDenied / batchSummary.totalReqMade) * 100) : 0}% Throttled
-                    </span>
+                    </dd>
+                    <dd className="mt-1 font-mono text-[10.5px] text-[#77716c]">{pct(batchSummary.reqDenied)}%</dd>
                   </div>
+                </dl>
+                <div className="flex h-1.5">
+                  <div className="h-full bg-[#4edea3] transition-all duration-300" style={{ width: `${pct(batchSummary.reqAllowed)}%` }} />
+                  <div className="h-full bg-[#f43f5e] transition-all duration-300" style={{ width: `${pct(batchSummary.reqDenied)}%` }} />
                 </div>
-
-                {/* Progress / Ratio Bar */}
-                <div className="flex flex-col gap-1.5">
-                  <div className="w-full h-2 rounded-full bg-[#27272a] overflow-hidden flex shadow-inner">
-                    <div
-                      className="h-full bg-[#4edea3] transition-all duration-300"
-                      style={{ width: `${batchSummary.totalReqMade > 0 ? (batchSummary.reqAllowed / batchSummary.totalReqMade) * 100 : 0}%` }}
-                    />
-                    <div
-                      className="h-full bg-[#f43f5e] transition-all duration-300"
-                      style={{ width: `${batchSummary.totalReqMade > 0 ? (batchSummary.reqDenied / batchSummary.totalReqMade) * 100 : 0}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
+              </>
             ) : (
-              <div className="py-8 flex flex-col items-center justify-center text-center text-[#71717a]">
-                <Clock className="w-8 h-8 mb-2 opacity-50 text-[#a1a1aa]" />
-                <span className="text-xs font-mono">No evaluation recorded yet. Select request count and trigger a test!</span>
+              <div className="p-8 flex items-center gap-4">
+                <span className="font-[family-name:var(--font-jp)] text-3xl text-[#ef233c]/70">静</span>
+                <span className="text-xs font-mono text-[#77716c]">Nothing sent yet. Pick a policy and hit Single, Burst or Parallel.</span>
               </div>
             )}
           </div>
 
-          {/* Progressive Real-time Event Stream Buffer */}
-          <div className="bg-[#18181b] border border-white/[0.08] rounded-xl p-4 shadow-lg flex flex-col">
-            <div className="flex items-center justify-between pb-2 mb-3 border-b border-white/[0.08]">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono text-[#a1a1aa] uppercase tracking-wider">
-                  Live Event Buffer ({testBatches.reduce((acc, b) => acc + b.total, 0)} Total Requests)
-                </span>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-1.5 text-[11px] font-mono text-[#a1a1aa] cursor-pointer">
+          {/* Request log: fills the remaining column height; rows scroll inside */}
+          <div className="panel flex flex-col flex-1 min-h-[360px]">
+            <div className="flex items-center justify-between px-5 py-3 border-b border-white/[0.08]">
+              <span className="field-label">
+                Log <span className="text-[#77716c]">({testBatches.reduce((acc, b) => acc + b.total, 0)})</span>
+              </span>
+              <div className="flex items-center gap-4">
+                <label className="flex items-center gap-1.5 text-[11px] font-mono text-[#8f8a85] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={autoClearBuffer}
                     onChange={e => setAutoClearBuffer(e.target.checked)}
-                    className="rounded bg-[#131315] border-white/[0.2] text-[#f97316] focus:ring-0 focus:ring-offset-0"
+                    className="accent-[#ef233c]"
                   />
-                  <span>Auto-clear on run</span>
+                  Clear on each run
                 </label>
-
                 {testBatches.length > 0 && (
                   <button
                     onClick={() => { setTestBatches([]); setBatchSummary(null); }}
-                    className="flex items-center gap-1 text-[11px] font-mono text-[#a1a1aa] hover:text-[#fb923c] transition-colors"
+                    className="flex items-center gap-1 text-[11px] font-mono text-[#8f8a85] hover:text-[#ff5a36] transition-colors"
                   >
                     <Trash2 className="w-3 h-3" />
-                    <span>Clear</span>
+                    Clear
                   </button>
                 )}
               </div>
             </div>
 
+            <div className="relative flex-1">
             {testBatches.length === 0 ? (
-              <p className="py-6 text-center text-xs text-[#71717a] font-mono">
-                Awaiting edge events... Trigger 1 Request, Burst, or Concurrent test to observe streaming telemetry.
-              </p>
+              <p className="absolute inset-0 px-5 py-8 text-xs text-[#77716c] font-mono caret">waiting for requests</p>
             ) : (
-              <div className="max-h-80 overflow-y-auto space-y-4 pr-1">
+              <div className="absolute inset-0 overflow-y-auto overscroll-contain">
                 {testBatches.map((batch, bIdx) => (
-                  <div key={batch.id || bIdx} className="flex flex-col gap-1.5 p-2.5 rounded-lg bg-[#131315]/80 border border-white/[0.06]">
-                    {/* Batch Separation Header */}
-                    <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.04] text-[11px] font-mono">
-                      <div className="flex items-center gap-2">
-                        <span className="px-1.5 py-0.5 rounded bg-[#27272a] text-[#fafafa] font-semibold text-[10px]">
-                          Batch #{testBatches.length - bIdx}
-                        </span>
-                        <span className="text-[#fafafa] font-semibold">
-                          {batch.runType} ({batch.total} req)
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[#4edea3] font-medium">{batch.allowed} Allowed</span>
-                        <span className="text-[#71717a]">•</span>
-                        <span className="text-[#f43f5e] font-medium">{batch.denied} Denied</span>
-                        <span className="text-[#71717a]">•</span>
-                        <span className="text-[#71717a]">{batch.timestamp}</span>
-                      </div>
+                  <div key={batch.id || bIdx} className="border-b border-white/[0.08] last:border-b-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-2 bg-white/[0.02] text-[11px] font-mono">
+                      <span className="text-[#f2efe9]">
+                        <span className="text-[#ef233c]">#{testBatches.length - bIdx}</span> {batch.runType} · {batch.total} req
+                      </span>
+                      <span className="flex items-center gap-2">
+                        <span className="text-[#4edea3]">{batch.allowed} allowed</span>
+                        <span className="text-[#f43f5e]">{batch.denied} blocked</span>
+                        <span className="text-[#77716c]">{batch.timestamp}</span>
+                      </span>
                     </div>
 
-                    {/* Batch Items (Real-time Progressive Streaming) */}
-                    <div className="space-y-1">
+                    <ol>
                       {batch.results.map((ev, idx) => (
-                        <div
+                        <li
                           key={ev.id || idx}
-                          className="flex items-center justify-between px-2.5 py-1.5 rounded bg-[#18181b]/70 border border-white/[0.03] text-xs font-mono"
+                          className="grid grid-cols-[40px_80px_1fr_auto] items-center gap-3 px-5 py-1.5 text-xs font-mono border-t border-white/[0.04]"
                         >
-                          <div className="flex items-center gap-2 truncate">
-                            <span className="text-[10px] text-[#71717a] w-5">#{ev.index}</span>
-
-                            {ev.status === 'PENDING' ? (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#fb923c]/15 text-[#fb923c] border border-[#fb923c]/30">
-                                PENDING
-                              </span>
-                            ) : ev.status === 'ERROR' ? (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#f43f5e]/15 text-[#f43f5e] border border-[#f43f5e]/30">
-                                ERROR
-                              </span>
-                            ) : (
-                              <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                                  ev.decision === 'ALLOW'
-                                    ? 'bg-[#4edea3]/15 text-[#4edea3]'
-                                    : 'bg-[#f43f5e]/15 text-[#f43f5e]'
-                                }`}
-                              >
-                                {ev.decision === 'ALLOW' ? 'ALLOWED' : 'DENIED'}
-                              </span>
-                            )}
-
-                            <span className="text-[#a1a1aa] truncate max-w-[140px] sm:max-w-[220px]">
-                              {ev.bucketKey}
+                          <span className="text-[10px] text-[#77716c] tabular-nums">{String(ev.index).padStart(3, '0')}</span>
+                          {ev.status === 'PENDING' ? (
+                            <span className="text-[10px] text-[#ff5a36]">…</span>
+                          ) : ev.status === 'ERROR' ? (
+                            <span className="stamp text-[#f43f5e] justify-self-start">Error</span>
+                          ) : (
+                            <span className={`stamp justify-self-start ${ev.decision === 'ALLOW' ? 'text-[#4edea3]' : 'text-[#f43f5e]'}`}>
+                              {ev.decision === 'ALLOW' ? '200' : '429'}
                             </span>
-                          </div>
-
-                          <div className="flex items-center gap-3">
+                          )}
+                          <span className="text-[#8f8a85] truncate">
+                            {ev.status === 'PENDING' ? '' : ev.decision === 'ALLOW' ? 'allowed' : ev.status === 'ERROR' ? 'request failed' : 'limit reached'}
+                          </span>
+                          <span className="flex items-center gap-3 justify-self-end">
                             {ev.status === 'PENDING' ? (
-                              <HorizontalThreeDotsLoader />
+                              <PendingTicks />
                             ) : (
                               <>
-                                <RemTooltipBadge remaining={ev.remaining ?? 0} />
-                                <span className="text-[#71717a]">{ev.latencyMs ?? 0}ms</span>
+                                <span className="text-[#c9c4bd]" title="Requests left before this caller is limited">
+                                  {ev.remaining ?? 0} left
+                                </span>
+                                <span className="text-[#77716c] w-14 text-right tabular-nums">{ev.latencyMs ?? 0}ms</span>
                               </>
                             )}
-                          </div>
-                        </div>
+                          </span>
+                        </li>
                       ))}
-                    </div>
+                    </ol>
                   </div>
                 ))}
               </div>
             )}
+            </div>
           </div>
         </div>
       </div>

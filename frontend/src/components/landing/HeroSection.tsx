@@ -1,15 +1,8 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { 
-  Zap, 
-  Terminal, 
-  Key, 
-  ShieldAlert, 
-  CheckCircle2, 
-  Gauge, 
-  ArrowDown, 
-  ExternalLink 
-} from 'lucide-react';
+import { ArrowDown, ArrowUpRight } from 'lucide-react';
+import { ShieldWall } from '../fx/ShieldWall';
+import { usePrefersReducedMotion } from '../../hooks/useMotion';
 
 interface HeroSectionProps {
   onScrollToTest: () => void;
@@ -17,12 +10,51 @@ interface HeroSectionProps {
   onOpenAuth: () => void;
 }
 
+const THREATS = [
+  'DDoS floods',
+  'Credential stuffing',
+  'Scraper bots',
+  'Quota abuse',
+  'Burst storms',
+  'Headless browsers',
+  'Token replay',
+  'Enumeration attacks',
+];
+
+const SPECS = [
+  {
+    title: 'One call to integrate',
+    body: 'Your backend asks Limitzz before handling a request. Works from any language, no SDK.',
+  },
+  {
+    title: 'Standard 429 responses',
+    body: 'Limited callers get 429 Too Many Requests with a Retry-After time clients already understand.',
+  },
+  {
+    title: 'Limit per IP, user or route',
+    body: 'Give every caller their own allowance, or set one shared limit for an endpoint.',
+  },
+  {
+    title: 'Try it free, no sign-up',
+    body: '1,000 test checks per device in the console below.',
+  },
+];
+
 export const HeroSection: React.FC<HeroSectionProps> = ({
   onScrollToTest,
   onNavigateKeys,
   onOpenAuth,
 }) => {
   const { isAuthenticated } = useAuth();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const reducedMotion = usePrefersReducedMotion();
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (reducedMotion) video.pause();
+    else video.play().catch(() => {});
+  }, [reducedMotion]);
 
   const handleKeyAction = () => {
     if (isAuthenticated) {
@@ -33,75 +65,101 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   };
 
   return (
-    <section className="relative w-full pt-12 pb-16 overflow-hidden">
-      {/* Top Ambient Glow Gradient */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[300px] bg-gradient-to-b from-[#f97316]/15 via-[#fb923c]/5 to-transparent blur-3xl pointer-events-none rounded-full" />
+    <section className="relative w-full overflow-hidden">
+      {/* Animated wallpaper */}
+      <div aria-hidden className="absolute inset-0">
+        <video
+          ref={videoRef}
+          className="absolute inset-0 w-full h-full object-cover object-[30%_center] opacity-60 grayscale-[0.35]"
+          src="/media/hero-guardian.mp4"
+          poster="/media/hero-guardian.jpg"
+          autoPlay
+          muted
+          loop
+          playsInline
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#060505]/95 via-[#060505]/70 to-[#060505]/30" />
+        <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-[#060505] to-transparent" />
+      </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 flex flex-col items-center text-center">
-        {/* Status Pill with Xms Latency */}
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#18181b] border border-white/[0.1] shadow-lg mb-6">
-          <span className="w-2 h-2 rounded-full bg-[#f97316] animate-pulse"></span>
-          <span className="text-xs font-mono font-semibold uppercase tracking-wider text-[#fb923c]">
-            ⚡ Distributed Edge Token Buckets
+      <div className="relative z-10 max-w-site mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Meta rail */}
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-4 border-b border-white/[0.1] font-mono text-[10.5px] uppercase tracking-[0.18em] text-[#77716c]">
+          <span>
+            <span className="text-[#ef233c]">●</span> Limitzz — API protection
           </span>
-          <span className="w-1 h-1 rounded-full bg-[#71717a]"></span>
-          <span className="text-xs font-mono text-[#fafafa]">
-            Latency: <strong className="text-[#4edea3]">Xms Evaluation</strong>
-          </span>
+          <span className="hidden sm:inline">Rate limits / Quotas / Abuse protection</span>
         </div>
 
-        {/* Main Headline */}
-        <h1 className="font-sans text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-[#fafafa] max-w-4xl leading-[1.15]">
-          High-Concurrency{' '}
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#f97316] via-[#fb923c] to-[#ffb690]">
-            Rate Limiting as a Service
-          </span>{' '}
-          for Modern Microservices
-        </h1>
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-12 lg:gap-16 items-end pt-14 pb-14 lg:pt-20">
+          {/* Copy */}
+          <div className="min-w-0 animate-in fade-in slide-in-from-bottom-4 duration-300">
+            <h1 className="text-[#f2efe9]">
+              <span className="flex items-start gap-4">
+                <span
+                  className="glitch w-min font-[family-name:var(--font-display)] uppercase font-bold tracking-[-0.02em] leading-[0.82] text-[clamp(4rem,11vw,8.75rem)]"
+                  data-text="The Wall"
+                >
+                  The Wall
+                </span>
+                <span
+                  aria-hidden
+                  className="hidden sm:block font-[family-name:var(--font-jp)] font-black text-[#ef233c] text-2xl leading-none [writing-mode:vertical-rl] mt-2"
+                >
+                  防壁
+                </span>
+              </span>
+              <span className="block mt-5 max-w-md text-2xl sm:text-[1.75rem] leading-snug font-medium text-[#c9c4bd]">
+                between your clients and&nbsp;your&nbsp;APIs.
+              </span>
+            </h1>
 
-        {/* Sub-headline */}
-        <p className="mt-6 text-base sm:text-lg text-[#a1a1aa] max-w-2xl leading-relaxed">
-          Decouple throttling and quota enforcement from your application instances. Evaluate distributed Token Buckets and Anchored Windows at Redis speed with full RFC 6585 compliance.
-        </p>
+            <p className="mt-7 max-w-md text-[15px] leading-relaxed text-[#8f8a85]">
+              Limitzz checks every request before it reaches your service and turns away floods, brute-force attempts and quota
+              abuse. Rate limits and quotas work today; bot detection and behavioural checks are coming next.
+            </p>
 
-        {/* Main Call to Action Buttons */}
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-          <button
-            onClick={onScrollToTest}
-            className="flex items-center gap-2 px-6 py-3.5 rounded-xl font-semibold text-sm bg-[#f97316] hover:bg-[#fb923c] active:bg-[#ea580c] text-[#09090b] shadow-[0_0_24px_-4px_rgba(249,115,22,0.45)] transition-all transform hover:-translate-y-0.5 cursor-pointer"
-          >
-            <Zap className="w-4 h-4 fill-current" />
-            <span>Quick Test Service</span>
-            <ArrowDown className="w-4 h-4" />
-          </button>
+            <div className="mt-9 flex flex-wrap items-center gap-x-8 gap-y-3">
+              <button onClick={onScrollToTest} className="btn-slab chamfer chamfer-sm">
+                Attack the wall
+                <ArrowDown className="w-4 h-4" />
+              </button>
+              <button onClick={handleKeyAction} className="btn-line">
+                {isAuthenticated ? 'Open key studio' : 'Get an API key'}
+                <ArrowUpRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
 
-          <button
-            onClick={handleKeyAction}
-            className="flex items-center gap-2 px-6 py-3.5 rounded-xl font-semibold text-sm bg-[#18181b] hover:bg-[#27272a] text-[#fafafa] border border-white/[0.12] transition-all transform hover:-translate-y-0.5 cursor-pointer shadow-md"
-          >
-            <Key className="w-4 h-4 text-[#f97316]" />
-            <span>{isAuthenticated ? 'Open API Key Studio' : 'Generate API Key (Sign In)'}</span>
-          </button>
+          {/* Live wall */}
+          <div className="min-w-0 animate-in fade-in duration-300">
+            <ShieldWall />
+          </div>
         </div>
 
-        {/* Micro Telemetry Badges */}
-        <div className="mt-10 flex flex-wrap items-center justify-center gap-6 text-xs text-[#a1a1aa] font-mono">
-          <div className="flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4 text-[#4edea3]" />
-            <span>Zero Cold Starts</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Gauge className="w-4 h-4 text-[#fb923c]" />
-            <span>Atomic Redis Lua Scripts</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <ShieldAlert className="w-4 h-4 text-[#4edea3]" />
-            <span>Fail-Open Resiliency</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Terminal className="w-4 h-4 text-[#a1a1aa]" />
-            <span>RFC 6585 Headers</span>
-          </div>
+        {/* Spec strip */}
+        <dl className="grid grid-cols-2 lg:grid-cols-4 border-t border-l border-white/[0.1] bg-[#060505]/70 backdrop-blur-sm">
+          {SPECS.map((spec, i) => (
+            <div key={spec.title} className="border-r border-b border-white/[0.1] px-5 py-5">
+              <dt className="flex items-baseline gap-2.5 font-[family-name:var(--font-display)] uppercase text-base sm:text-lg font-bold text-[#f2efe9] leading-tight">
+                <span className="font-mono text-[10px] text-[#ef233c] font-normal">{String(i + 1).padStart(2, '0')}</span>
+                {spec.title}
+              </dt>
+              <dd className="mt-2 text-[13px] leading-snug text-[#8f8a85]">{spec.body}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      {/* Threat register */}
+      <div className="relative z-10 mt-14 border-y border-white/[0.08] bg-[#060505] overflow-hidden">
+        <div className="flex w-max marquee py-3">
+          {[...THREATS, ...THREATS].map((t, i) => (
+            <span key={i} className="flex items-center gap-3 px-7 font-mono text-[11px] uppercase tracking-[0.22em] text-[#5f5a56]">
+              <span className="text-[#ef233c]">403</span>
+              {t}
+            </span>
+          ))}
         </div>
       </div>
     </section>

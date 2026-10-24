@@ -34,27 +34,27 @@ export function generateJavaScriptSnippet({ policy, hostUrl, apiKey }: SnippetPa
     .join('') || 'Service';
 
   return `// ============================================================
-// RLaaS Integration: ${policy.name}
+// Limitzz policy: ${policy.name}
 // Endpoint: ${policy.endpoint}
-// Key Strategy: ${strategy}${fields.length > 0 ? ` [${fields.join(' + ')}]` : ''}
+// Counted per: ${strategy}${fields.length > 0 ? ` [${fields.join(' + ')}]` : ''}
 // ============================================================
 
 import fetch from 'node-fetch'; // Built-in in Node.js 18+
 
-const RLAAS_URL = "${hostUrl}/v1/check";
-const RLAAS_API_KEY = process.env.RLAAS_API_KEY || "${apiKey}";
+const LIMITZZ_URL = "${hostUrl}/v1/check";
+const LIMITZZ_API_KEY = process.env.LIMITZZ_API_KEY || "${apiKey}";
 
 /**
  * Controller/Middleware Guard for: ${policy.endpoint}
  */
 export async function handle${endpointName}Request(req, res) {
   try {
-    // 1. Evaluate rate limit with RLaaS before executing business logic
-    const checkResponse = await fetch(RLAAS_URL, {
+    // 1. Evaluate rate limit with Limitzz before executing business logic
+    const checkResponse = await fetch(LIMITZZ_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-API-Key": RLAAS_API_KEY,
+        "X-API-Key": LIMITZZ_API_KEY,
       },
       body: JSON.stringify({
 ${payloadLines.join('\n')}
@@ -73,13 +73,13 @@ ${payloadLines.join('\n')}
 
     // Inspect remaining quota headers if needed
     const remaining = checkResponse.headers.get("X-RateLimit-Remaining");
-    console.log(\`[RLaaS] Quota check passed. Remaining tokens: \${remaining}\`);
+    console.log(\`[Limitzz] Allowed. Remaining: \${remaining}\`);
 
     // 3. Rate limit check passed -> Execute protected business logic
     return executeProtected${endpointName}Logic(req, res);
 
   } catch (error) {
-    console.error("[RLaaS] Gateway check failed:", error);
+    console.error("[Limitzz] Gateway check failed:", error);
     // Depending on fail-open policy fallback or internal error
     return res.status(500).json({ error: "Rate limiter verification error" });
   }
@@ -137,9 +137,9 @@ export function generateJavaSnippet({ policy, hostUrl, apiKey }: SnippetParams):
     : '';
 
   return `// ============================================================
-// RLaaS Integration: ${policy.name}
+// Limitzz policy: ${policy.name}
 // Endpoint: ${policy.endpoint}
-// Key Strategy: ${strategy}${fields.length > 0 ? ` [${fields.join(' + ')}]` : ''}
+// Counted per: ${strategy}${fields.length > 0 ? ` [${fields.join(' + ')}]` : ''}
 // ============================================================
 
 package com.example.limiter.guard;
@@ -158,8 +158,8 @@ public class ${className}Guard {
             .connectTimeout(Duration.ofMillis(500))
             .build();
 
-    private static final String RLAAS_URL = "${hostUrl}/v1/check";
-    private static final String API_KEY = System.getenv().getOrDefault("RLAAS_API_KEY", "${apiKey}");
+    private static final String LIMITZZ_URL = "${hostUrl}/v1/check";
+    private static final String API_KEY = System.getenv().getOrDefault("LIMITZZ_API_KEY", "${apiKey}");
 
     /**
      * Intercepts request to ${policy.endpoint} and executes dummy business logic only if allowed.
@@ -173,14 +173,14 @@ ${jsonLines.join('\n')}
             """${formatArgs.length > 0 ? `.formatted(${formatCall})` : ''};
 
         HttpRequest checkRequest = HttpRequest.newBuilder()
-                .uri(URI.create(RLAAS_URL))
+                .uri(URI.create(LIMITZZ_URL))
                 .header("Content-Type", "application/json")
                 .header("X-API-Key", API_KEY)
                 .POST(HttpRequest.BodyPublishers.ofString(payload))
                 .timeout(Duration.ofMillis(800))
                 .build();
 
-        // 2. Query RLaaS Gateway
+        // 2. Query Limitzz Gateway
         HttpResponse<String> response = HTTP_CLIENT.send(checkRequest, HttpResponse.BodyHandlers.ofString());
 
         // 3. Handle rate limit exceeded (HTTP 429)
@@ -251,30 +251,30 @@ export function generatePythonSnippet({ policy, hostUrl, apiKey }: SnippetParams
   const funcName = policy.name.toLowerCase().replace(/[^a-z0-9]/g, '_') || 'rate_limit';
 
   return `# ============================================================
-# RLaaS Integration: ${policy.name}
+# Limitzz policy: ${policy.name}
 # Endpoint: ${policy.endpoint}
-# Key Strategy: ${strategy}${fields.length > 0 ? ` [${fields.join(' + ')}]` : ''}
+# Counted per: ${strategy}${fields.length > 0 ? ` [${fields.join(' + ')}]` : ''}
 # ============================================================
 
 import os
 import requests
 
-RLAAS_URL = "${hostUrl}/v1/check"
-RLAAS_API_KEY = os.getenv("RLAAS_API_KEY", "${apiKey}")
+LIMITZZ_URL = "${hostUrl}/v1/check"
+LIMITZZ_API_KEY = os.getenv("LIMITZZ_API_KEY", "${apiKey}")
 
 def handle_${funcName}_request(${needsUser ? 'user_id=None, ' : ''}${needsIp ? 'client_ip=None' : ''}):
     """
-    Evaluates rate limit against RLaaS before executing protected business logic.
+    Evaluates rate limit against Limitzz before executing protected business logic.
     """
     payload = {
 ${pyPayloadLines.join('\n')}
     }
 
     response = requests.post(
-        RLAAS_URL,
+        LIMITZZ_URL,
         headers={
             "Content-Type": "application/json",
-            "X-API-Key": RLAAS_API_KEY,
+            "X-API-Key": LIMITZZ_API_KEY,
         },
         json=payload,
         timeout=1.0,
@@ -289,7 +289,7 @@ ${pyPayloadLines.join('\n')}
 
 def execute_protected_${funcName}_service():
     """
-    Dummy method execution protected by RLaaS
+    Dummy method execution protected by Limitzz
     """
     return {
         "success": True,

@@ -3,18 +3,19 @@ import { fetchApiKeys, updateApiKeyStatus, revokeApiKey } from '../../api/apiKey
 import { ApiKey, ApiKeyCreatedResponse, ApiKeyStatus } from '../../types/apiKey';
 import { CreateKeyModal } from './CreateKeyModal';
 import { KeySecretModal } from './KeySecretModal';
-import { 
-  Key, 
-  Plus, 
-  Trash2, 
-  Power, 
-  CheckCircle2, 
-  AlertCircle, 
-  ShieldCheck, 
-  Calendar, 
-  Activity, 
-  RotateCw 
-} from 'lucide-react';
+import { SectionHead } from '../fx/SectionHead';
+import { Plus, Trash2, Power, AlertCircle, RotateCw } from 'lucide-react';
+
+// Free-plan limits, mirrored from the docs page
+const MAX_ACTIVE_KEYS = 2;
+const DAILY_CHECKS_PER_KEY = 2000;
+const LIFETIME_CHECKS_PER_KEY = 10000;
+
+const STATUS_STAMP: Record<ApiKeyStatus, string> = {
+  ACTIVE: 'text-[#4edea3]',
+  INACTIVE: 'text-[#ff5a36]',
+  TERMINATED: 'text-[#f43f5e]',
+};
 
 export const KeyStudioView: React.FC = () => {
   const [keys, setKeys] = useState<ApiKey[]>([]);
@@ -73,210 +74,162 @@ export const KeyStudioView: React.FC = () => {
   };
 
   const activeKeysCount = keys.filter(k => k.status === 'ACTIVE').length;
+  const atKeyLimit = activeKeysCount >= MAX_ACTIVE_KEYS;
+
+  const facts = [
+    { value: `${activeKeysCount}/${MAX_ACTIVE_KEYS}`, label: 'Active keys on your plan' },
+    { value: DAILY_CHECKS_PER_KEY.toLocaleString(), label: 'Checks per key, per day' },
+    { value: LIFETIME_CHECKS_PER_KEY.toLocaleString(), label: 'Checks per key, lifetime' },
+    { value: 'X-API-Key', label: 'Header your backend sends' },
+  ];
 
   return (
-    <div className="w-full py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto flex flex-col gap-6">
-      {/* Top Banner & Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-mono uppercase tracking-widest px-2 py-0.5 rounded bg-[#1f1f21] text-[#fb923c] font-semibold border border-white/[0.06]">
-              Credential Plane
-            </span>
-            <span className="text-xs font-mono text-[#71717a]">/</span>
-            <span className="text-xs font-mono text-[#a1a1aa]">Client Bearer Tokens</span>
+    <div className="w-full py-12 px-4 sm:px-6 lg:px-8 max-w-site mx-auto flex flex-col gap-8">
+      <SectionHead
+        index="K"
+        label="Key studio"
+        jp="鍵"
+        title="API keys"
+        aside={
+          <div className="flex items-center gap-3">
+            <button
+              onClick={loadKeys}
+              title="Refresh keys"
+              className="p-2.5 text-[#8f8a85] hover:text-[#f2efe9] border border-white/[0.12] hover:border-white/30 transition-colors"
+            >
+              <RotateCw className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => setCreateModalOpen(true)}
+              disabled={atKeyLimit}
+              title={atKeyLimit ? `Your plan allows ${MAX_ACTIVE_KEYS} active keys. Deactivate or revoke one first.` : undefined}
+              className="flex items-center gap-2 px-4 py-2.5 bg-[#ef233c] hover:bg-[#ff3b52] press text-[#060505] font-[family-name:var(--font-display)] font-bold uppercase tracking-[0.06em] text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Plus className="w-4 h-4" />
+              New key
+            </button>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#fafafa]">
-            API Key Generation & Lifecycle Management
-          </h1>
-          <p className="text-xs sm:text-sm text-[#a1a1aa]">
-            Issue cryptographically secure tokens for microservices calling <code className="text-[#fb923c] font-mono">POST /v1/check</code> via the <code className="text-[#fb923c] font-mono">X-API-Key</code> header.
-          </p>
-        </div>
+        }
+      />
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={loadKeys}
-            title="Refresh keys"
-            className="p-2.5 rounded-xl bg-[#18181b] hover:bg-[#27272a] text-[#a1a1aa] hover:text-[#fafafa] border border-white/[0.08] transition-colors"
-          >
-            <RotateCw className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => setCreateModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#f97316] hover:bg-[#fb923c] active:bg-[#ea580c] text-[#09090b] font-semibold text-xs transition-all shadow-[0_0_20px_-2px_rgba(249,115,22,0.4)]"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Generate New Key</span>
-          </button>
-        </div>
-      </div>
+      <p className="-mt-3 text-sm text-[#8f8a85] max-w-2xl">
+        Your backend sends one of these keys with every check. Keys are shown in full only once, at creation. Store them like
+        passwords.
+      </p>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-4 rounded-xl bg-[#18181b] border border-white/[0.08] shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-mono text-[#a1a1aa] uppercase">Active Keys</span>
-            <div className="w-7 h-7 rounded-lg bg-[#4edea3]/10 text-[#4edea3] flex items-center justify-center">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-bold font-mono text-[#fafafa]">{activeKeysCount}</span>
-            <span className="text-xs text-[#71717a]">of {keys.length} total keys</span>
-          </div>
-        </div>
+      {/* Mobile action */}
+      <button
+        onClick={() => setCreateModalOpen(true)}
+        disabled={atKeyLimit}
+        className="md:hidden self-start flex items-center gap-2 px-4 py-2.5 bg-[#ef233c] press text-[#060505] font-[family-name:var(--font-display)] font-bold uppercase tracking-[0.06em] text-xs disabled:opacity-40"
+      >
+        <Plus className="w-4 h-4" />
+        New key
+      </button>
 
-        <div className="p-4 rounded-xl bg-[#18181b] border border-white/[0.08] shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-mono text-[#a1a1aa] uppercase">Security Standard</span>
-            <div className="w-7 h-7 rounded-lg bg-[#f97316]/10 text-[#f97316] flex items-center justify-center">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
+      {/* Facts strip */}
+      <dl className="grid grid-cols-2 lg:grid-cols-4 border-t border-l border-white/[0.1]">
+        {facts.map(f => (
+          <div key={f.label} className="border-r border-b border-white/[0.1] px-5 py-4">
+            <dt className="font-[family-name:var(--font-display)] text-2xl font-bold text-[#f2efe9] leading-none">{f.value}</dt>
+            <dd className="mt-2 field-label normal-case tracking-normal text-[11px]">{f.label}</dd>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-sm font-semibold text-[#fafafa]">SHA-256 Hash at Rest</span>
-            <span className="text-xs text-[#4edea3] font-mono">Immutable</span>
-          </div>
-        </div>
+        ))}
+      </dl>
 
-        <div className="p-4 rounded-xl bg-[#18181b] border border-white/[0.08] shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-mono text-[#a1a1aa] uppercase">Gateway Header</span>
-            <div className="w-7 h-7 rounded-lg bg-[#131315] text-[#fb923c] flex items-center justify-center">
-              <Activity className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <code className="text-xs font-mono text-[#fb923c] bg-[#131315] px-2 py-0.5 rounded border border-white/[0.06]">
-              X-API-Key: rlaas_...
-            </code>
-          </div>
-        </div>
-      </div>
-
-      {/* Error state */}
       {error && (
-        <div className="p-4 rounded-xl bg-[#93000a]/20 border border-[#f43f5e]/40 text-xs text-[#ffdad6] flex items-center gap-2">
+        <div className="p-4 border border-[#f43f5e]/40 bg-[#93000a]/15 text-xs text-[#ffdad6] flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-[#f43f5e] shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Keys Table Container */}
-      <div className="bg-[#18181b] border border-white/[0.08] rounded-xl overflow-hidden shadow-lg">
-        <div className="p-4 border-b border-white/[0.08] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Key className="w-4 h-4 text-[#f97316]" />
-            <span className="text-sm font-semibold text-[#fafafa]">Customer Credentials List</span>
-          </div>
-          <span className="text-xs font-mono text-[#a1a1aa]">{keys.length} Credential(s)</span>
+      {/* Key register */}
+      <div className="panel">
+        <div className="px-5 py-3 border-b border-white/[0.1] flex items-center justify-between">
+          <span className="field-label">Register</span>
+          <span className="font-mono text-[11px] text-[#77716c]">{keys.length} key(s)</span>
         </div>
 
         {loading ? (
-          <div className="p-12 flex flex-col items-center justify-center text-center text-[#a1a1aa] gap-2">
-            <RotateCw className="w-6 h-6 animate-spin text-[#f97316]" />
-            <span className="text-xs font-mono">Loading API keys...</span>
+          <div className="p-12 flex items-center justify-center gap-3 text-[#8f8a85]">
+            <RotateCw className="w-4 h-4 animate-spin text-[#ef233c]" />
+            <span className="text-xs font-mono">Loading keys…</span>
           </div>
         ) : keys.length === 0 ? (
-          <div className="p-12 flex flex-col items-center justify-center text-center text-[#a1a1aa] gap-3">
-            <Key className="w-10 h-10 opacity-30 text-[#fafafa]" />
-            <div className="flex flex-col gap-1">
-              <span className="text-sm font-semibold text-[#fafafa]">No API Keys Generated Yet</span>
-              <p className="text-xs text-[#71717a] max-w-sm">
-                Generate your first API key to start enforcing distributed rate limits from your microservices.
-              </p>
+          <div className="p-12 flex flex-col items-start gap-4 max-w-md">
+            <span className="font-[family-name:var(--font-jp)] text-4xl text-[#ef233c]">空</span>
+            <div>
+              <p className="font-[family-name:var(--font-display)] uppercase text-xl font-bold text-[#f2efe9]">No keys yet</p>
+              <p className="mt-1 text-sm text-[#8f8a85]">Create a key, then call the check endpoint from your backend before serving a request.</p>
             </div>
             <button
               onClick={() => setCreateModalOpen(true)}
-              className="mt-2 flex items-center gap-2 px-4 py-2 rounded-xl bg-[#f97316] text-[#09090b] font-semibold text-xs hover:bg-[#fb923c] transition-colors"
+              className="flex items-center gap-2 px-4 py-2.5 bg-[#ef233c] hover:bg-[#ff3b52] press text-[#060505] font-[family-name:var(--font-display)] font-bold uppercase tracking-[0.06em] text-xs"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Create First Key</span>
+              Create first key
             </button>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-white/[0.06] bg-[#131315] text-[#a1a1aa] font-mono uppercase text-[11px]">
-                  <th className="py-3 px-4">Key Label & Prefix</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Invocations</th>
-                  <th className="py-3 px-4">Created Date</th>
-                  <th className="py-3 px-4">Expires At</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                <tr className="border-b border-white/[0.1] field-label">
+                  <th className="py-3 px-5 font-normal">Name / prefix</th>
+                  <th className="py-3 px-5 font-normal">Status</th>
+                  <th className="py-3 px-5 font-normal text-right">Checks</th>
+                  <th className="py-3 px-5 font-normal">Created</th>
+                  <th className="py-3 px-5 font-normal">Expires</th>
+                  <th className="py-3 px-5 font-normal text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.04] text-[#e5e1e4]">
+              <tbody className="text-[#e5e1e4]">
                 {keys.map(key => (
-                  <tr key={key.id} className="hover:bg-[#1f1f21] transition-colors">
-                    <td className="py-3.5 px-4">
+                  <tr key={key.id} className="border-b border-white/[0.06] last:border-b-0 hover:bg-white/[0.02] transition-colors">
+                    <td className="py-4 px-5">
                       <div className="flex flex-col">
-                        <span className="font-semibold text-sm text-[#fafafa]">{key.name}</span>
-                        <code className="text-xs font-mono text-[#fb923c] mt-0.5">
-                          {key.keyPrefix || key.prefix || (key.id ? `rlaas_${key.id.slice(0, 8)}` : 'rlaas_')}••••••••••••
+                        <span className="font-semibold text-sm text-[#f2efe9]">{key.name}</span>
+                        <code className="text-[11px] font-mono text-[#77716c] mt-0.5">
+                          {key.keyPrefix || key.prefix || (key.id ? `limitzz_${key.id.slice(0, 8)}` : 'limitzz_')}
+                          <span className="text-[#3a3330]">••••••••</span>
                         </code>
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold ${
-                          key.status === 'ACTIVE'
-                            ? 'bg-[#4edea3]/15 text-[#4edea3] border border-[#4edea3]/30'
-                            : key.status === 'INACTIVE'
-                            ? 'bg-[#fb923c]/15 text-[#fb923c] border border-[#fb923c]/30'
-                            : 'bg-[#f43f5e]/15 text-[#f43f5e] border border-[#f43f5e]/30'
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            key.status === 'ACTIVE' ? 'bg-[#4edea3] animate-pulse' : 'bg-current'
-                          }`}
-                        ></span>
-                        {key.status}
-                      </span>
+                    <td className="py-4 px-5">
+                      <span className={`stamp ${STATUS_STAMP[key.status]}`}>{key.status}</span>
                     </td>
 
-                    <td className="py-3.5 px-4 font-mono text-[#fafafa]">
-                      {((key.usageCount ?? key.usage) || 0).toLocaleString()} calls
+                    <td className="py-4 px-5 font-mono text-right tabular-nums text-[#f2efe9]">
+                      {((key.usageCount ?? key.usage) || 0).toLocaleString()}
                     </td>
 
-                    <td className="py-3.5 px-4 font-mono text-[#a1a1aa]">
+                    <td className="py-4 px-5 font-mono text-[#8f8a85]">
                       {key.createdAt ? new Date(key.createdAt).toLocaleDateString() : '—'}
                     </td>
 
-                    <td className="py-3.5 px-4 font-mono">
-                      {key.expiresAt ? (
-                        <span className="text-[#a1a1aa]">
-                          {new Date(key.expiresAt).toLocaleDateString()}
-                        </span>
-                      ) : (
-                        <span className="text-[#71717a]">Never expires</span>
-                      )}
+                    <td className="py-4 px-5 font-mono text-[#8f8a85]">
+                      {key.expiresAt ? new Date(key.expiresAt).toLocaleDateString() : <span className="text-[#77716c]">Never</span>}
                     </td>
 
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        {/* Status toggle button */}
+                    <td className="py-4 px-5">
+                      <div className="flex items-center justify-end gap-1">
                         <button
                           onClick={() => handleStatusToggle(key)}
-                          title={key.status === 'ACTIVE' ? 'Deactivate Key' : 'Activate Key'}
-                          className={`p-1.5 rounded-lg border transition-colors ${
+                          title={key.status === 'ACTIVE' ? 'Deactivate key' : 'Activate key'}
+                          className={`p-2 border transition-colors ${
                             key.status === 'ACTIVE'
-                              ? 'bg-[#27272a] text-[#a1a1aa] hover:text-[#fb923c] border-white/[0.08]'
-                              : 'bg-[#4edea3]/10 text-[#4edea3] border-[#4edea3]/30'
+                              ? 'border-white/[0.1] text-[#8f8a85] hover:text-[#ff5a36] hover:border-[#ff5a36]/50'
+                              : 'border-[#4edea3]/40 text-[#4edea3] hover:bg-[#4edea3]/10'
                           }`}
                         >
                           <Power className="w-3.5 h-3.5" />
                         </button>
-
-                        {/* Revoke button */}
                         <button
                           onClick={() => handleRevokeKey(key.id, key.name)}
-                          title="Permanently Revoke Key"
-                          className="p-1.5 rounded-lg bg-[#93000a]/20 hover:bg-[#93000a]/40 text-[#ffb4ab] border border-[#f43f5e]/30 transition-colors"
+                          title="Revoke key permanently"
+                          className="p-2 border border-white/[0.1] text-[#8f8a85] hover:text-[#f43f5e] hover:border-[#f43f5e]/50 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -290,7 +243,6 @@ export const KeyStudioView: React.FC = () => {
         )}
       </div>
 
-      {/* Modals */}
       <CreateKeyModal
         isOpen={createModalOpen}
         onClose={() => setCreateModalOpen(false)}
