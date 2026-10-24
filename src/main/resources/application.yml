@@ -60,6 +60,8 @@ cors:
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
 
 rlaas:
+  usage-sync:
+    interval-ms: ${RLAAS_USAGE_SYNC_INTERVAL_MS:10000}
   limits:
     api-key:
       max-active-per-customer: ${RLAAS_LIMITS_MAX_ACTIVE_KEYS:2}

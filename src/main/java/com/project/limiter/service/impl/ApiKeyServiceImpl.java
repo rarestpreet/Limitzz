@@ -10,7 +10,9 @@ import com.project.limiter.model.Customer;
 import com.project.limiter.model.enums.ApiKeyStatus;
 import com.project.limiter.repository.ApiKeyRepository;
 import com.project.limiter.repository.CustomerRepository;
+import com.project.limiter.cache.ApiKeyCacheService;
 import com.project.limiter.service.ApiKeyService;
+import com.project.limiter.service.ApiKeyUsageTracker;
 import com.project.limiter.utils.EntityMapper;
 import com.project.limiter.utils.HashUtil;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +42,8 @@ public class ApiKeyServiceImpl implements ApiKeyService {
     private final CustomerRepository customerRepository;
     private final RedisTemplate<String, Object> redisTemplate;
     private final RateLimiterLimitsProperties limitsProperties;
+    private final ApiKeyCacheService apiKeyCacheService;
+    private final ApiKeyUsageTracker apiKeyUsageTracker;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
@@ -119,6 +123,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         apiKey.setStatus(status);
         apiKey.markUpdatedAt();
         ApiKey saved = apiKeyRepository.save(apiKey);
+        apiKeyCacheService.evictById(keyId);
         return EntityMapper.toApiKeyResponse(saved);
     }
 
@@ -132,10 +137,11 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         apiKey.setStatus(ApiKeyStatus.TERMINATED);
         apiKey.markUpdatedAt();
         apiKeyRepository.save(apiKey);
+        apiKeyCacheService.evictById(keyId);
     }
 
     @Override
-    @Transactional
+    @Transactional(readOnly = true)
     public ApiKey validateApiKey(String rawApiKey) {
         if (rawApiKey == null || rawApiKey.isBlank()) {
             return null;
@@ -151,8 +157,14 @@ public class ApiKeyServiceImpl implements ApiKeyService {
                 ? rawApiKey.substring(0, secondUnderscoreIdx)
                 : rawApiKey.substring(0, underscoreIdx);
 
-        ApiKey apiKey = apiKeyRepository.findByPrefix(prefix)
-                .orElse(null);
+        ApiKey apiKey = apiKeyCacheService.getByPrefix(prefix)
+                .orElseGet(() -> {
+                    ApiKey dbKey = apiKeyRepository.findByPrefix(prefix).orElse(null);
+                    if (dbKey != null) {
+                        apiKeyCacheService.put(dbKey);
+                    }
+                    return dbKey;
+                });
 
         if (apiKey == null || apiKey.getStatus() != ApiKeyStatus.ACTIVE) {
             return null;
@@ -171,7 +183,9 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         }
 
         long lifetimeQuota = limitsProperties.getApiKey().getLifetimeQuota();
-        if (apiKey.getUsage() >= lifetimeQuota) {
+        long pendingBuffer = apiKeyUsageTracker.getPendingUsage(apiKey.getId());
+        long currentTotalUsage = apiKey.getUsage() + pendingBuffer;
+        if (currentTotalUsage >= lifetimeQuota) {
             log.warn("Free tier quota exceeded: API key '{}' reached lifetime limit of {} requests", apiKey.getPrefix(), lifetimeQuota);
             throw new IllegalArgumentException("API key lifetime free quota of " + lifetimeQuota + " requests exceeded.");
         }
@@ -189,10 +203,8 @@ public class ApiKeyServiceImpl implements ApiKeyService {
             throw new IllegalArgumentException("API key daily free quota of " + dailyQuota + " requests exceeded.");
         }
 
-        // Increment usage and update last_used_at
-        apiKey.setUsage(apiKey.getUsage() + 1);
-        apiKey.setLastUsedAt(Instant.now());
-        apiKey.markUpdatedAt();
-        return apiKeyRepository.save(apiKey);
+        // Buffer usage in Redis memory; periodically flushed to PostgreSQL in bulk by scheduler
+        apiKeyUsageTracker.recordUsage(apiKey.getId());
+        return apiKey;
     }
 }

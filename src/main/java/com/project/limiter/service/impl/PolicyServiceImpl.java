@@ -17,6 +17,7 @@ import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.repository.ProjectRepository;
 import com.project.limiter.service.PolicyService;
 import com.project.limiter.utils.EntityMapper;
+import com.project.limiter.cache.PolicyCacheService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,7 @@ public class PolicyServiceImpl implements PolicyService {
 
     private final PolicyRepository policyRepository;
     private final ProjectRepository projectRepository;
+    private final PolicyCacheService policyCacheService;
 
     @Override
     @Transactional
@@ -71,6 +73,7 @@ public class PolicyServiceImpl implements PolicyService {
                 .build();
 
         Policy saved = policyRepository.save(policy);
+        policyCacheService.put(saved);
         log.info("Policy created with ID: {}", saved.getId());
         return EntityMapper.toPolicyResponse(saved);
     }
@@ -138,7 +141,9 @@ public class PolicyServiceImpl implements PolicyService {
         policy.setStatus(request.getStatus());
         policy.markUpdatedAt();
 
+        policyCacheService.evict(policy);
         Policy saved = policyRepository.save(policy);
+        policyCacheService.put(saved);
         return EntityMapper.toPolicyResponse(saved);
     }
 
@@ -151,9 +156,11 @@ public class PolicyServiceImpl implements PolicyService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Policy not found with ID: " + policyId));
 
+        policyCacheService.evict(policy);
         policy.setStatus(status);
         policy.markUpdatedAt();
         Policy saved = policyRepository.save(policy);
+        policyCacheService.put(saved);
         return EntityMapper.toPolicyResponse(saved);
     }
 
@@ -166,6 +173,7 @@ public class PolicyServiceImpl implements PolicyService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Policy not found with ID: " + policyId));
 
+        policyCacheService.evict(policy);
         policyRepository.delete(policy);
     }
 

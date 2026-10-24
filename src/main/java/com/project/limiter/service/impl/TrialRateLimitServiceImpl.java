@@ -24,6 +24,7 @@ import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.service.ApiKeyService;
 import com.project.limiter.service.ServiceHealthRegistry;
 import com.project.limiter.service.TrialRateLimitService;
+import com.project.limiter.cache.PolicyCacheService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,7 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
     private final AnchoredWindowAlgorithm anchoredWindowAlgorithm;
     private final ServiceHealthRegistry serviceHealthRegistry;
     private final PolicyRepository policyRepository;
+    private final PolicyCacheService policyCacheService;
 
     @Override
     public TrialRateLimitDecision checkTrialRateLimit(Customer authenticatedCustomer, String rawApiKey, TrialCheckRequest request) {
@@ -50,27 +52,48 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
         // 2. Resolve DB Policy (user's policy first, fallback to pre-seeded demo policy)
         Policy dbPolicy = null;
         if (request.getPolicyId() != null) {
-            dbPolicy = policyRepository.findByIdAndProjectCustomerId(request.getPolicyId(), customer.getId()).orElse(null);
+            dbPolicy = policyCacheService.getById(request.getPolicyId()).orElse(null);
             if (dbPolicy == null) {
-                // Check if it's the pre-seeded demo policy ID
-                dbPolicy = policyRepository.findById(request.getPolicyId()).orElse(null);
+                dbPolicy = policyRepository.findByIdAndProjectCustomerId(request.getPolicyId(), customer.getId()).orElse(null);
+                if (dbPolicy == null) {
+                    // Check if it's the pre-seeded demo policy ID
+                    dbPolicy = policyRepository.findById(request.getPolicyId()).orElse(null);
+                }
+                if (dbPolicy != null) {
+                    policyCacheService.put(dbPolicy);
+                }
             }
         } else if (request.getEndpoint() != null && !request.getEndpoint().isBlank()) {
-            List<Policy> userPolicies = policyRepository.findByProjectCustomerIdAndEndpointAndStatus(
-                    customer.getId(), request.getEndpoint().trim(), PolicyStatus.ACTIVE);
-            if (!userPolicies.isEmpty()) {
-                dbPolicy = userPolicies.get(0);
-            } else {
-                // Fallback to pre-seeded demo policy matching endpoint
-                dbPolicy = policyRepository.findByProjectIdAndEndpoint(
-                        SystemDemoDataInitializer.DEMO_PROJECT_ID, request.getEndpoint().trim()).orElse(null);
+            dbPolicy = policyCacheService.getByEndpoint(customer.getId(), request.getEndpoint().trim()).orElse(null);
+            if (dbPolicy == null) {
+                List<Policy> userPolicies = policyRepository.findByProjectCustomerIdAndEndpointAndStatus(
+                        customer.getId(), request.getEndpoint().trim(), PolicyStatus.ACTIVE);
+                if (!userPolicies.isEmpty()) {
+                    dbPolicy = userPolicies.get(0);
+                    policyCacheService.put(dbPolicy);
+                } else if (SystemDemoDataInitializer.DEMO_PROJECT_ID != null) {
+                    // Fallback to pre-seeded demo policy matching endpoint
+                    dbPolicy = policyRepository.findByProjectIdAndEndpoint(
+                            SystemDemoDataInitializer.DEMO_PROJECT_ID, request.getEndpoint().trim()).orElse(null);
+                    if (dbPolicy != null) {
+                        policyCacheService.put(dbPolicy);
+                    }
+                }
             }
         }
 
         // If no policy found, fallback to system demo policy
+        if (dbPolicy == null && SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID != null) {
+            dbPolicy = policyRepository.findById(SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID).orElse(null);
+        }
+
+        if (dbPolicy == null && SystemDemoDataInitializer.DEMO_PROJECT_ID != null) {
+            dbPolicy = policyRepository.findByProjectId(SystemDemoDataInitializer.DEMO_PROJECT_ID)
+                    .stream().findFirst().orElse(null);
+        }
+
         if (dbPolicy == null) {
-            dbPolicy = policyRepository.findById(SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID)
-                    .orElseThrow(() -> new IllegalStateException("System default demo policy not found in database"));
+            throw new IllegalStateException("System default demo policy not found in database");
         }
 
         FailMode failMode = (dbPolicy.getFailMode() != null)

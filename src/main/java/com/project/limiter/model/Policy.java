@@ -16,6 +16,10 @@ import org.hibernate.type.SqlTypes;
     name = "rate_limit_policies",
     uniqueConstraints = {
         @UniqueConstraint(name = "uk_rate_limit_policies_project_id_name", columnNames = {"project_id", "name"})
+    },
+    indexes = {
+        @Index(name = "idx_policy_endpoint_status", columnList = "endpoint, status"),
+        @Index(name = "idx_policy_project_id", columnList = "project_id")
     }
 )
 @Getter

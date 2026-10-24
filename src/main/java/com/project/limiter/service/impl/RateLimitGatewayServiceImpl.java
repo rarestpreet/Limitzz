@@ -27,6 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.project.limiter.cache.PolicyCacheService;
 import java.util.Collections;
 import java.util.List;
 
@@ -40,6 +41,7 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
     private final TokenBucketAlgorithm tokenBucketAlgorithm;
     private final AnchoredWindowAlgorithm anchoredWindowAlgorithm;
     private final ServiceHealthRegistry serviceHealthRegistry;
+    private final PolicyCacheService policyCacheService;
 
     @Override
     @Transactional
@@ -125,6 +127,11 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
 
     private Policy resolvePolicy(ApiKey apiKey, RateLimitCheckRequest request) {
         if (request.getProjectId() != null) {
+            Policy cached = policyCacheService.getByProjectAndEndpoint(request.getProjectId(), request.getEndpoint()).orElse(null);
+            if (cached != null) {
+                return cached;
+            }
+
             Policy policy = policyRepository.findByProjectIdAndEndpointAndStatus(
                     request.getProjectId(), request.getEndpoint(), PolicyStatus.ACTIVE)
                     .orElseThrow(() -> new ResourceNotFoundException(
@@ -136,7 +143,13 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                         "No active rate limit policy found for endpoint '" + request.getEndpoint() + "' in project ID: "
                                 + request.getProjectId());
             }
+            policyCacheService.put(policy);
             return policy;
+        }
+
+        Policy cached = policyCacheService.getByEndpoint(apiKey.getCustomer().getId(), request.getEndpoint()).orElse(null);
+        if (cached != null) {
+            return cached;
         }
 
         List<Policy> policies = policyRepository.findByProjectCustomerIdAndEndpointAndStatus(
@@ -153,7 +166,9 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                             + "'. Please specify 'projectId' in request.");
         }
 
-        return policies.get(0);
+        Policy resolved = policies.get(0);
+        policyCacheService.put(resolved);
+        return resolved;
     }
 
     private long getLimit(Policy policy) {
