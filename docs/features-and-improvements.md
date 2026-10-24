@@ -1,6 +1,6 @@
-# RLaaS: Features, Roadmap & Improvement Tracking
+# Limitzz: Features, Roadmap & Improvement Tracking
 
-This document serves as the master tracking checklist for all capabilities in **RLaaS (Rate Limiter as a Service)**. It categorizes past/implemented features, upcoming milestones, urgent tasks, suggested improvements, and security considerations.
+This document serves as the master tracking checklist for all capabilities in **Limitzz (Rate Limiter as a Service)**. It categorizes past/implemented features, upcoming milestones, urgent tasks, suggested improvements, and security considerations.
 
 ---
 
@@ -54,13 +54,13 @@ This document serves as the master tracking checklist for all capabilities in **
 - [x] **Direct-ID Query Parameter Architecture**: Implemented `policyId` query param access pattern.
 
 ### 1.6. Infrastructure & Operations
-- [x] **Docker Compose Setup**: Ephemeral PostgreSQL 16, Redis 7-Alpine, and containerized Spring Boot backend (`rlaas-network`).
+- [x] **Docker Compose Setup**: Ephemeral PostgreSQL 16, Redis 7-Alpine, and containerized Spring Boot backend (`limitzz-network`).
 - [x] **Actuator Health Endpoint**: `GET /actuator/health` monitoring PostgreSQL, Redis, Mail, and disk space.
-- [x] **Documentation**: Complete ready-to-run [api-curl-requests.md](file:///home/rarestpreet/Projects/projects/RLaaS/docs/api-curl-requests.md) reference.
+- [x] **Documentation**: Complete ready-to-run [api-curl-requests.md](docs/api-curl-requests.md) reference.
 
 ### 1.7. API Key Management
 - [x] **Customer-Scoped API Keys**:
-  - `POST /api-keys`: Create API key (generates `rlaas_<prefix>_<secretEntropy>`, stores SHA-256 hash, returns raw key once).
+  - `POST /api-keys`: Create API key (generates `limitzz_<prefix>_<secretEntropy>`, stores SHA-256 hash, returns raw key once).
   - `GET /api-keys`: List all API keys for customer (shows ID, name, usage, status, expiresAt, timestamps).
   - `GET /api-keys/{id}`: Get API key details.
   - `PATCH /api-keys/{id}/status?status={status}`: Toggle key status (`ACTIVE` / `INACTIVE`).
@@ -70,7 +70,7 @@ This document serves as the master tracking checklist for all capabilities in **
 
 ### 1.8. Rate Limiting Gateway Decision Engine
 - [x] **Runtime Decision Gateway (`POST /v1/check`)**:
-  - Authenticates client microservices and proxies via `X-API-Key: rlaas_...` header.
+  - Authenticates client microservices and proxies via `X-API-Key: limitzz_...` header.
   - Automatically resolves customer's active `Policy` matching the requested endpoint (with optional `projectId` disambiguation).
   - Polymorphically extracts the rate-limiting target key using configured `KeyStrategy` (`IP`, `USER`, `API_KEY`, `CUSTOM`, `COMPOSITE`).
   - Executes atomic Redis Lua scripts (`TokenBucketAlgorithm` or `AnchoredWindowAlgorithm`).
@@ -148,4 +148,4 @@ This document serves as the master tracking checklist for all capabilities in **
 - [ ] **Timing-Attack Safe Comparison**:
   - Use `MessageDigest.isEqual` for comparing hash values and signatures to prevent timing attacks.
 - [ ] **Secret Scanner Compatibility**:
-  - Maintain the distinct `rlaas_` prefix for detection by tools like GitHub Secret Scanning and GitGuardian.
+  - Maintain the distinct `limitzz_` prefix for detection by tools like GitHub Secret Scanning and GitGuardian.

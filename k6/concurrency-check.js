@@ -4,7 +4,7 @@ import { Counter, Rate, Trend } from 'k6/metrics';
 
 /**
  * ============================================================================
- * RLaaS Concurrency Correctness & Atomicity Check
+ * Limitzz Concurrency Correctness & Atomicity Check
  * ============================================================================
  * 
  * Goals:
@@ -127,7 +127,7 @@ export function handleSummary(data) {
   const report = [
     '',
     '============================================================',
-    '       RLAAS CONCURRENCY CORRECTNESS REPORT                 ',
+    '       LIMITZZ CONCURRENCY CORRECTNESS REPORT                 ',
     '============================================================',
     ` Concurrent VUs per wave : ${CONCURRENCY}`,
     ` Target Bucket Capacity  : ${BUCKET_CAPACITY}`,

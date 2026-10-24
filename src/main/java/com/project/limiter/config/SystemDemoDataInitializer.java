@@ -26,7 +26,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class SystemDemoDataInitializer implements CommandLineRunner {
 
-    public static final String DEMO_CUSTOMER_EMAIL = "demo@system.rlaas.internal";
+    public static final String DEMO_CUSTOMER_EMAIL = "demo@system.limitzz.internal";
     public static final String DEMO_PROJECT_NAME = "Demo Project";
 
     public static UUID DEMO_CUSTOMER_ID;

@@ -1,5 +1,5 @@
 -- V1__initial_schema.sql
--- Flyway initial migration script for Distributed Rate Limiter SaaS (RLaaS)
+-- Flyway initial migration script for Distributed Rate Limiter SaaS (Limitzz)
 
 -- 1. Customers Table
 CREATE TABLE customers (

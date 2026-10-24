@@ -8,12 +8,12 @@ import java.util.TimeZone;
 
 @EnableScheduling
 @SpringBootApplication
-public class RLaaSApplication {
+public class LimitzzApplication {
 
     public static void main(String[] args) {
 
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"));
-        SpringApplication.run(RLaaSApplication.class, args);
+        SpringApplication.run(LimitzzApplication.class, args);
 
     }
 

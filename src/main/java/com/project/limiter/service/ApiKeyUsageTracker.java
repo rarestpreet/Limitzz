@@ -72,7 +72,7 @@ public class ApiKeyUsageTracker {
      * Periodically flushes buffered usage counts from Redis to PostgreSQL using batch updates.
      * Swaps buffer key atomically so no counts are lost while processing.
      */
-    @Scheduled(fixedDelayString = "${rlaas.usage-sync.interval-ms:10000}")
+    @Scheduled(fixedDelayString = "${limitzz.usage-sync.interval-ms:10000}")
     @Transactional
     public void flushUsageBufferToDatabase() {
         if (!Boolean.TRUE.equals(redisTemplate.hasKey(BUFFER_KEY))) {

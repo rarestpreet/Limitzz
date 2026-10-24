@@ -4,10 +4,10 @@ services:
   # =========================================================================
   postgres:
     image: postgres:16-alpine
-    container_name: rlaas-postgres
+    container_name: limitzz-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: rlaas_db
+      POSTGRES_DB: limitzz_db
       POSTGRES_USER: ${DB_USERNAME:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     ports:
@@ -20,14 +20,14 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - rlaas-network
+      - limitzz-network
 
   # =========================================================================
   # Redis Service (In-Memory Atomic Rate Limiter Store)
   # =========================================================================
   redis:
     image: redis:7-alpine
-    container_name: rlaas-redis
+    container_name: limitzz-redis
     restart: unless-stopped
     ports:
       - "6379:6379"
@@ -37,14 +37,14 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - rlaas-network
+      - limitzz-network
 
   # =========================================================================
-  # RLaaS Backend Application Service (Pulled from GHCR)
+  # Limitzz Backend Application Service (Pulled from GHCR)
   # =========================================================================
   backend:
-    image: ghcr.io/rarestpreet/rlaas:${IMAGE_TAG:-latest}
-    container_name: rlaas-backend
+    image: ghcr.io/rarestpreet/limitzz:${IMAGE_TAG:-latest}
+    container_name: limitzz-backend
     restart: unless-stopped
     ports:
       - "${SERVER_PORT:-8081}:${SERVER_PORT:-8081}"
@@ -55,7 +55,7 @@ services:
     env_file:
       - .env
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/rlaas_db
+      DB_URL: jdbc:postgresql://postgres:5432/limitzz_db
       DB_USERNAME: ${DB_USERNAME:-postgres}
       DB_PASSWORD: ${DB_PASSWORD}
       REDIS_HOST: redis
@@ -74,14 +74,14 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - rlaas-network
+      - limitzz-network
 
 # =============================================================================
 # Shared Bridge Network
 # =============================================================================
 networks:
-  rlaas-network:
-    name: rlaas-network
+  limitzz-network:
+    name: limitzz-network
     driver: bridge
 
 # =============================================================================
@@ -89,4 +89,4 @@ networks:
 # =============================================================================
 volumes:
   postgres_data:
-    name: rlaas-postgres-data
+    name: limitzz-postgres-data

@@ -1,6 +1,6 @@
-# 🚀 RLaaS k6 Load & Concurrency Performance Testing Guide
+# 🚀 Limitzz k6 Load & Concurrency Performance Testing Guide
 
-This directory contains high-performance load testing and concurrency verification test suites built with [Grafana k6](https://k6.io/) for **RLaaS (Rate Limiter as a Service)**.
+This directory contains high-performance load testing and concurrency verification test suites built with [Grafana k6](https://k6.io/) for **Limitzz (Rate Limiter as a Service)**.
 
 ---
 
@@ -61,7 +61,7 @@ k6 run -e CONCURRENCY=300 -e CAPACITY=50 k6/concurrency-check.js
 **Expected Output:**
 ```
 ============================================================
-       RLAAS CONCURRENCY CORRECTNESS REPORT                 
+       LIMITZZ CONCURRENCY CORRECTNESS REPORT                 
 ============================================================
  Concurrent VUs per wave : 500
  Target Bucket Capacity  : 100
@@ -89,7 +89,7 @@ k6 run -e TARGET_RPS=5000 -e BASE_URL=http://localhost:8080 k6/load-test-5k.js
 # Testing the Production Gateway endpoint (/v1/check) with an API Key
 k6 run \
   -e TEST_ENDPOINT=/v1/check \
-  -e API_KEY=rlaas_live_yourApiKeySecretHere \
+  -e API_KEY=limitzz_live_yourApiKeySecretHere \
   -e TARGET_RPS=5000 \
   k6/load-test-5k.js
 ```

@@ -1,6 +1,6 @@
-# RLaaS API Reference & cURL Collection
+# Limitzz API Reference & cURL Collection
 
-This document provides a single, ready-to-run `curl` request for every endpoint available in **RLaaS** (Rate Limiter as a Service), organized by resource controller.
+This document provides a single, ready-to-run `curl` request for every endpoint available in **Limitzz** (Rate Limiter as a Service), organized by resource controller.
 
 ---
 

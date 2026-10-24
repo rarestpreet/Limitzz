@@ -4,10 +4,10 @@ services:
   # =========================================================================
   postgres:
     image: postgres:16-alpine
-    container_name: rlaas-postgres
+    container_name: limitzz-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: rlaas_db
+      POSTGRES_DB: limitzz_db
       POSTGRES_USER: ${DB_USERNAME:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
     ports:
@@ -20,14 +20,14 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - rlaas-network
+      - limitzz-network
 
   # =========================================================================
   # Redis Service (Ephemeral In-Memory Storage)
   # =========================================================================
   redis:
     image: redis:7-alpine
-    container_name: rlaas-redis
+    container_name: limitzz-redis
     restart: unless-stopped
     ports:
       - "6379:6379"
@@ -37,7 +37,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - rlaas-network
+      - limitzz-network
 
   # =========================================================================
   # Backend Spring Boot Application Service
@@ -46,7 +46,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: rlaas-backend
+    container_name: limitzz-backend
     restart: unless-stopped
     ports:
       - "${SERVER_PORT:-8081}:${SERVER_PORT:-8081}"
@@ -58,7 +58,7 @@ services:
       - .env
     environment:
       # Only override properties that must point to Docker service hostnames
-      DB_URL: jdbc:postgresql://postgres:5432/rlaas_db
+      DB_URL: jdbc:postgresql://postgres:5432/limitzz_db
       REDIS_HOST: redis
     depends_on:
       postgres:
@@ -71,14 +71,14 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - rlaas-network
+      - limitzz-network
 
 # =============================================================================
 # Shared Bridge Network
 # =============================================================================
 networks:
-  rlaas-network:
-    name: rlaas-network
+  limitzz-network:
+    name: limitzz-network
     driver: bridge
 
 # =============================================================================
@@ -86,4 +86,4 @@ networks:
 # =============================================================================
 volumes:
   postgres_data:
-    name: rlaas-postgres-data
+    name: limitzz-postgres-data

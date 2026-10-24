@@ -9,10 +9,10 @@
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>com.project</groupId>
-    <artifactId>RLaaS</artifactId>
+    <artifactId>limitzz</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>RLaaS</name>
-    <description>Rate Limiter as a Service</description>
+    <name>Limitzz</name>
+    <description>Limitzz: API protection and rate limiting as a service</description>
     <properties>
         <java.version>21</java.version>
     </properties>

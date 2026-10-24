@@ -10,7 +10,7 @@ INSERT INTO customers (id, name, email, password, status, registration_fingerpri
 VALUES (
     '00000000-0000-0000-0000-000000000001',
     'System Demo',
-    'demo@system.rlaas.internal',
+    'demo@system.limitzz.internal',
     '$2a$10$DEMO_SYSTEM_NON_LOGIN_ACCOUNT_DUMMY_HASH_ONLY',
     'ACTIVE',
     'system-demo-reserved-fingerprint'

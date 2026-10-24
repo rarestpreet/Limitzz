@@ -4,7 +4,7 @@ import { Counter, Rate, Trend } from 'k6/metrics';
 
 /**
  * ============================================================================
- * RLaaS Complete k6 Test Suite (Concurrency Check + 5,000 RPS Load Test)
+ * Limitzz Complete k6 Test Suite (Concurrency Check + 5,000 RPS Load Test)
  * ============================================================================
  * 
  * Execution Plan:

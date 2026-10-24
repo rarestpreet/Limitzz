@@ -3,10 +3,10 @@ import { check, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
 
 // Custom metric counters & trends
-export const allowCount = new Counter('rlaas_allowed_requests');
-export const denyCount = new Counter('rlaas_denied_requests');
-export const decisionLatency = new Trend('rlaas_decision_duration', true);
-export const failureRate = new Rate('rlaas_http_failures');
+export const allowCount = new Counter('limitzz_allowed_requests');
+export const denyCount = new Counter('limitzz_denied_requests');
+export const decisionLatency = new Trend('limitzz_decision_duration', true);
+export const failureRate = new Rate('limitzz_http_failures');
 
 export const options = {
   scenarios: {
@@ -33,12 +33,12 @@ export const options = {
     // 95% of rate limit decisions must complete within 15ms, 99% within 30ms
     'http_req_duration': ['p(95)<15', 'p(99)<30'],
     // Unhandled HTTP 5xx errors must remain below 1%
-    'rlaas_http_failures': ['rate<0.01'],
+    'limitzz_http_failures': ['rate<0.01'],
   },
 };
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
-const API_KEY = __ENV.API_KEY || 'rlaas_live_sampleApiKeySecretHere';
+const API_KEY = __ENV.API_KEY || 'limitzz_live_sampleApiKeySecretHere';
 const ENDPOINT = __ENV.ENDPOINT || '/api/v1/checkout';
 
 export default function () {
