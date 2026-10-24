@@ -22,7 +22,7 @@ public class EmailServiceImpl implements EmailService {
         try {
             SimpleMailMessage message = new SimpleMailMessage();
             message.setTo(toEmail);
-            message.setSubject("Your password reset code");
+            message.setSubject("Your Limitzz password reset code");
             message.setText("Your OTP for password reset is: " + otp + "\nThis code is valid for 5 minutes.");
             mailSender.send(message);
             log.info("Password reset OTP email sent successfully to: {}", toEmail);

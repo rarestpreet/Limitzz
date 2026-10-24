@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Configuration;
 
 @Data
 @Configuration
-@ConfigurationProperties(prefix = "rlaas.limits")
+@ConfigurationProperties(prefix = "limitzz.limits")
 public class RateLimiterLimitsProperties {
 
     private ApiKeyLimits apiKey = new ApiKeyLimits();

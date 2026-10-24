@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { KeyComponent, KeyStrategyConfig, KeyStrategyType } from '../../types/policy';
 import { KEY_STRATEGY_DETAILS, COMPOSITE_FIELD_OPTIONS } from '../../utils/keyStrategy';
-import { Info, Check, Sparkles, Layers } from 'lucide-react';
+import { Check } from 'lucide-react';
 
 interface KeyStrategySelectorProps {
   value: KeyStrategyConfig;
@@ -53,17 +53,14 @@ export const KeyStrategySelector: React.FC<KeyStrategySelectorProps> = ({ value,
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between">
-        <label className="text-xs font-semibold uppercase tracking-wider text-[#a1a1aa] flex items-center gap-1.5">
-          <Layers className="w-3.5 h-3.5 text-[#fb923c]" />
-          Key Extraction Strategy
-        </label>
-        <span className="text-[10px] font-mono text-[#71717a]">
-          Extracted strictly from Request Body
+        <label className="field-label">Count requests per</label>
+        <span className="text-[10px] font-mono text-[#77716c]">
+          Uses the fields you send with each check
         </span>
       </div>
 
       {/* Strategy Selector Buttons */}
-      <div className="grid grid-cols-4 gap-1.5 bg-[#131315] p-1.5 rounded-xl border border-white/[0.08]">
+      <div className="grid grid-cols-2 sm:grid-cols-4 border-t border-l border-white/[0.12]">
         {(['IP', 'USER_ID', 'ENDPOINT', 'CUSTOM'] as const).map(strategy => {
           const meta = KEY_STRATEGY_DETAILS[strategy];
           const isSelected = currentType === strategy;
@@ -77,10 +74,10 @@ export const KeyStrategySelector: React.FC<KeyStrategySelectorProps> = ({ value,
               <button
                 type="button"
                 onClick={() => handleSelectType(strategy)}
-                className={`w-full py-2 px-2 text-xs font-mono rounded-lg transition-all flex flex-col items-center justify-center gap-0.5 border ${
+                className={`w-full h-full py-2.5 px-2 text-xs font-mono transition-colors flex flex-col items-center justify-center gap-0.5 border-r border-b border-white/[0.12] ${
                   isSelected
-                    ? 'bg-[#27272a] text-[#fb923c] border-[#fb923c]/40 font-bold shadow-md shadow-black/40'
-                    : 'text-[#a1a1aa] hover:text-[#fafafa] border-transparent hover:bg-white/[0.04]'
+                    ? 'bg-[#ef233c]/[0.08] text-[#f2efe9] font-bold shadow-[inset_0_-2px_0_0_#ef233c]'
+                    : 'text-[#8f8a85] hover:text-[#f2efe9] hover:bg-white/[0.03]'
                 }`}
               >
                 <span className="text-xs">{strategy === 'CUSTOM' ? 'CUSTOM' : strategy}</span>
@@ -90,18 +87,18 @@ export const KeyStrategySelector: React.FC<KeyStrategySelectorProps> = ({ value,
               </button>
 
               {/* Hover Tooltip Overview */}
-              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 p-2.5 rounded-lg bg-[#222225] border border-white/[0.15] shadow-xl text-left pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-50">
+              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 p-2.5 bg-[#0a0808] border border-white/[0.18] shadow-[6px_6px_0_0_rgba(0,0,0,0.85)] text-left pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-50">
                 <div className="flex items-center justify-between gap-1 mb-1">
-                  <span className="font-bold text-[11px] text-[#fafafa]">{meta.label}</span>
-                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-[#fb923c]/20 text-[#fb923c]">
+                  <span className="font-bold text-[11px] text-[#f2efe9]">{meta.label}</span>
+                  <span className="stamp text-[#ff5a36] !text-[9px]">
                     {meta.badge}
                   </span>
                 </div>
-                <p className="text-[10px] text-[#d4d4d8] leading-tight mb-1.5">
+                <p className="text-[10px] text-[#c9c4bd] leading-tight mb-1.5">
                   {meta.hoverOverview}
                 </p>
-                <div className="text-[9px] font-mono text-[#a1a1aa] bg-[#18181b] p-1 rounded border border-white/[0.06]">
-                  Key: <code className="text-[#fb923c]">{meta.example}</code>
+                <div className="text-[9px] font-mono text-[#8f8a85] border-t border-white/[0.08] pt-1.5">
+                  e.g. <code className="text-[#ff5a36]">{meta.example}</code>
                 </div>
               </div>
             </div>
@@ -110,40 +107,34 @@ export const KeyStrategySelector: React.FC<KeyStrategySelectorProps> = ({ value,
       </div>
 
       {/* Live Strategy Overview Card */}
-      <div className="p-3 rounded-xl bg-[#18181b] border border-white/[0.08] flex flex-col gap-2">
+      <div className="p-3 panel flex flex-col gap-2">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2">
-            <div className="w-5 h-5 rounded-md bg-[#fb923c]/15 text-[#fb923c] flex items-center justify-center">
-              <Info className="w-3 h-3" />
-            </div>
             <div>
-              <span className="text-xs font-semibold text-[#fafafa]">{displayMeta.label}</span>
-              <span className="ml-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.06] text-[#a1a1aa]">
+              <span className="text-xs font-semibold text-[#f2efe9]">{displayMeta.label}</span>
+              <span className="ml-2 stamp text-[#77716c]">
                 {displayMeta.badge}
               </span>
             </div>
           </div>
-          <span className="text-[10px] font-mono text-[#a1a1aa]">
-            Sample: <code className="text-[#fb923c]">{displayMeta.example}</code>
+          <span className="text-[10px] font-mono text-[#8f8a85]">
+            e.g. <code className="text-[#ff5a36]">{displayMeta.example}</code>
           </span>
         </div>
-        <p className="text-[11px] text-[#a1a1aa] leading-relaxed">
+        <p className="text-[11px] text-[#8f8a85] leading-relaxed">
           {displayMeta.hoverOverview}
         </p>
       </div>
 
       {/* Composite / Custom Multi-Select Options */}
       {currentType === 'CUSTOM' && (
-        <div className="p-3.5 rounded-xl bg-[#141416] border border-[#fb923c]/30 flex flex-col gap-3 animate-in fade-in duration-150">
+        <div className="p-3.5 bg-[#080606] border border-white/[0.12] shadow-[inset_3px_0_0_0_#ff5a36] flex flex-col gap-3 animate-in fade-in duration-150">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#fb923c]" />
-              <span className="text-xs font-bold text-[#fafafa]">
-                Select Composite Key Attributes
-              </span>
+              <span className="field-label text-[#f2efe9]">Combine fields</span>
             </div>
-            <span className="text-[10px] text-[#fb923c] font-mono">
-              Combined into Compound Redis Key
+            <span className="text-[10px] text-[#ff5a36] font-mono">
+              Each unique combination gets its own limit
             </span>
           </div>
 
@@ -155,30 +146,30 @@ export const KeyStrategySelector: React.FC<KeyStrategySelectorProps> = ({ value,
                   key={field.key}
                   type="button"
                   onClick={() => handleToggleField(field.key)}
-                  className={`p-2.5 rounded-lg border text-left flex flex-col gap-1 transition-all ${
+                  className={`p-2.5 border text-left flex flex-col gap-1 transition-all ${
                     isChecked
-                      ? 'bg-[#fb923c]/10 border-[#fb923c]/50 text-[#fafafa]'
-                      : 'bg-[#18181b] border-white/[0.08] text-[#71717a] hover:border-white/[0.2]'
+                      ? 'bg-[#ff5a36]/[0.06] border-[#ff5a36]/60 text-[#f2efe9]'
+                      : 'bg-transparent border-white/[0.1] text-[#77716c] hover:border-white/[0.25]'
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold font-mono text-[#fb923c]">
+                    <span className="text-xs font-bold font-mono text-[#ff5a36]">
                       {field.key}
                     </span>
                     <div
-                      className={`w-4 h-4 rounded flex items-center justify-center border ${
+                      className={`w-4 h-4 flex items-center justify-center border ${
                         isChecked
-                          ? 'bg-[#fb923c] border-[#fb923c] text-black'
+                          ? 'bg-[#ff5a36] border-[#ff5a36] text-black'
                           : 'border-white/[0.2] bg-transparent'
                       }`}
                     >
                       {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono text-[#a1a1aa]">
-                    payload.{field.attribute}
+                  <span className="text-[10px] font-mono text-[#8f8a85]">
+                    "{field.attribute}" in the request
                   </span>
-                  <span className="text-[9px] text-[#71717a] line-clamp-2">
+                  <span className="text-[9px] text-[#77716c] line-clamp-2">
                     {field.description}
                   </span>
                 </button>
@@ -187,15 +178,15 @@ export const KeyStrategySelector: React.FC<KeyStrategySelectorProps> = ({ value,
           </div>
 
           {/* Composite Key Formula Preview */}
-          <div className="p-2 rounded-lg bg-[#0d0d0e] border border-white/[0.06] flex items-center justify-between">
-            <span className="text-[10px] text-[#a1a1aa] font-mono">Formula:</span>
-            <code className="text-xs font-mono text-[#fb923c]">
+          <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between">
+            <span className="text-[10px] text-[#8f8a85] font-mono">Counted per:</span>
+            <code className="text-xs font-mono text-[#ff5a36]">
               {currentFields.map(f => {
-                if (f === 'USER_ID') return 'user:{userId}';
-                if (f === 'IP') return 'ip:{clientIp}';
-                if (f === 'ENDPOINT') return 'endpoint:{endpoint}';
+                if (f === 'USER_ID') return 'userId';
+                if (f === 'IP') return 'clientIp';
+                if (f === 'ENDPOINT') return 'endpoint';
                 return String(f).toLowerCase();
-              }).join(':')}
+              }).join(' + ')}
             </code>
           </div>
         </div>

@@ -4,7 +4,7 @@ import { Counter, Rate, Trend } from 'k6/metrics';
 
 /**
  * ============================================================================
- * RLaaS 5,000 req/sec High-Throughput Load Test
+ * Limitzz 5,000 req/sec High-Throughput Load Test
  * ============================================================================
  * 
  * Goals:
@@ -21,10 +21,10 @@ import { Counter, Rate, Trend } from 'k6/metrics';
  */
 
 // Custom Metrics
-export const allowedCounter = new Counter('rlaas_allowed_requests');
-export const deniedCounter = new Counter('rlaas_denied_requests');
-export const decisionLatency = new Trend('rlaas_decision_duration_ms', true);
-export const serverErrorRate = new Rate('rlaas_server_errors');
+export const allowedCounter = new Counter('limitzz_allowed_requests');
+export const deniedCounter = new Counter('limitzz_denied_requests');
+export const decisionLatency = new Trend('limitzz_decision_duration_ms', true);
+export const serverErrorRate = new Rate('limitzz_server_errors');
 
 // Environment Configuration
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
@@ -59,7 +59,7 @@ export const options = {
     ],
     // Zero unhandled 5xx server errors
     'http_req_failed': ['rate<0.01'],
-    'rlaas_server_errors': ['rate<0.005'],
+    'limitzz_server_errors': ['rate<0.005'],
   },
 };
 
@@ -81,7 +81,7 @@ export default function () {
     res = http.post(url, payload, {
       headers: {
         'Content-Type': 'application/json',
-        'X-API-Key': API_KEY || 'rlaas_bench_key',
+        'X-API-Key': API_KEY || 'limitzz_bench_key',
       },
     });
   } else {

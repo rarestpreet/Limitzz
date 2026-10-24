@@ -1,30 +1,42 @@
-# 🛡️ RLaaS: Rate Limiter as a Service
+<p align="center">
+  <img src="docs/assets/limitzz-banner.jpg" alt="Limitzz banner" width="100%" />
+</p>
 
-> **Distributed, high-concurrency rate limiting platform and decision gateway designed for modern multi-service architectures.**
+<h1 align="center">
+  <img src="docs/assets/limitzz-logo.png" alt="Limitzz logo" width="48" align="center" />
+  Limitzz
+</h1>
 
-[![Java 21](https://img.shields.io/badge/Java-21-orange.svg)](https://openjdk.org/projects/jdk/21/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.2-brightgreen.svg)](https://spring.io/projects/spring-boot)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-blue.svg)](https://www.postgresql.org/)
-[![Redis](https://img.shields.io/badge/Redis-7-red.svg)](https://redis.io/)
-[![React](https://img.shields.io/badge/Frontend-React%2019%20%7C%20Vite-61dafb.svg)](https://react.dev/)
-[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED.svg)](https://www.docker.com/)
+<p align="center">
+  <strong>API protection &amp; rate limiting as a service.</strong><br />
+  A distributed, high-concurrency decision gateway that sits between your clients and your APIs and turns away abuse.
+</p>
+
+<p align="center">
+  <a href="https://openjdk.org/projects/jdk/21/"><img src="https://img.shields.io/badge/Java-21-orange.svg" alt="Java 21" /></a>
+  <a href="https://spring.io/projects/spring-boot"><img src="https://img.shields.io/badge/Spring%20Boot-3.4.2-brightgreen.svg" alt="Spring Boot" /></a>
+  <a href="https://www.postgresql.org/"><img src="https://img.shields.io/badge/PostgreSQL-16-blue.svg" alt="PostgreSQL" /></a>
+  <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-7-red.svg" alt="Redis" /></a>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/Frontend-React%2019%20%7C%20Vite-61dafb.svg" alt="React" /></a>
+  <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Compose-2496ED.svg" alt="Docker" /></a>
+</p>
 
 ---
 
 ## 📖 Overview
 
-**RLaaS (Rate Limiter as a Service)** is a multi-tenant cloud-native service that offloads rate limiting and traffic shaping from individual applications into a high-performance control plane. 
+**Limitzz** is a multi-tenant cloud-native service that offloads rate limiting and traffic shaping from individual applications into a high-performance control plane. 
 
-Instead of hand-rolling custom rate-limiting libraries in every microservice—which often causes race conditions, cache synchronization drift, and inconsistent policy enforcement—services query RLaaS via a single runtime endpoint: `POST /v1/check`.
+Instead of hand-rolling custom rate-limiting libraries in every microservice—which often causes race conditions, cache synchronization drift, and inconsistent policy enforcement—services query Limitzz via a single runtime endpoint: `POST /v1/check`.
 
 ### Core Philosophy: *Centralize the decision, not the enforcement.*
-Your client applications, API gateways, and reverse proxies retain full control over handling decisions (dropping HTTP requests, returning `429 Too Many Requests`, deferring to a background queue, or applying graceful degradation). RLaaS provides the fast, atomic, and mathematically correct evaluation across all distributed nodes.
+Your client applications, API gateways, and reverse proxies retain full control over handling decisions (dropping HTTP requests, returning `429 Too Many Requests`, deferring to a background queue, or applying graceful degradation). Limitzz provides the fast, atomic, and mathematically correct evaluation across all distributed nodes.
 
 ---
 
 ## ⚙️ How It Works
 
-RLaaS operates across two planes: the **Management / Configuration Plane** and the **Runtime Decision Engine**.
+Limitzz operates across two planes: the **Management / Configuration Plane** and the **Runtime Decision Engine**.
 
 ```
   +-------------------------------------------------------------------------+
@@ -54,10 +66,10 @@ RLaaS operates across two planes: the **Management / Configuration Plane** and t
 ### Detailed Execution Flow (`POST /v1/check`)
 
 1. **Authentication & Identity Verification**:
-   - The caller sends an API key in the `X-API-Key` header (`rlaas_<prefix>_<secret>`).
+   - The caller sends an API key in the `X-API-Key` header (`limitzz_<prefix>_<secret>`).
    - The engine extracts the key prefix, computes its SHA-256 hash, and verifies against PostgreSQL. Active status and lifetime usage counters are checked and incremented.
 2. **Policy Resolution**:
-   - Based on the authenticated customer and requested endpoint URI (with optional `projectId` disambiguation), RLaaS retrieves the active rate limit policy.
+   - Based on the authenticated customer and requested endpoint URI (with optional `projectId` disambiguation), Limitzz retrieves the active rate limit policy.
 3. **Contextual Key Extraction (`KeyStrategy`)**:
    - The configured `KeyStrategy` dynamically extracts the target limiter key strictly from the request body (`RateLimitCheckRequest`):
      - `IP`: Clamps by client IPv4/IPv6 address (`clientIp` from request body).
@@ -70,7 +82,7 @@ RLaaS operates across two planes: the **Management / Configuration Plane** and t
      - `FAIL_OPEN`: Returns degraded `ALLOW` with `X-RateLimit-Degraded: true` to prevent blocking critical user traffic.
      - `FAIL_CLOSED`: Returns `DENY` to protect sensitive downstream resources (e.g., payment gateways, SMS OTP providers).
 5. **Atomic Lua Algorithm Evaluation**:
-   - If Redis is healthy, RLaaS executes an embedded Lua script on the Redis cluster.
+   - If Redis is healthy, Limitzz executes an embedded Lua script on the Redis cluster.
    - **Zero Clock-Skew**: Uses Redis server time (`redis.call('TIME')`) rather than application container clocks.
    - **Atomicity**: Token extraction, replenishment math, state writeback, and TTL setting occur in a single Redis round trip without distributed locks.
 6. **RFC 6585 Standardized Decision**:
@@ -95,7 +107,7 @@ flowchart TD
         AuthSecurity["Spring Security 6 Filter Chain\n(BCrypt, Redis Sessions, API Key Filter)"]
     end
 
-    subgraph Core_Engine["RLaaS Decision Core"]
+    subgraph Core_Engine["Limitzz Decision Core"]
         DecisionCtrl["Decision Controller\nPOST /v1/check"]
         PolicyResolver["Policy Resolver\n(Tenant-scoped lookup)"]
         KeyResolver["Key Resolver Engine\n(Polymorphic KeyStrategy)"]
@@ -191,22 +203,22 @@ flowchart TD
 
 ### DevOps & Infrastructure
 - **Containerization**: [Docker](https://www.docker.com/) & Multi-stage `Dockerfile`.
-- **Orchestration**: [Docker Compose](https://docs.docker.com/compose/) defining isolated network services (`rlaas-network`, health checks, startup dependencies).
+- **Orchestration**: [Docker Compose](https://docs.docker.com/compose/) defining isolated network services (`limitzz-network`, health checks, startup dependencies).
 
 ---
 
 ## 🚦 k6 Performance, Load & Concurrency Testing
 
-RLaaS includes a production-grade suite of [Grafana k6](https://k6.io/) scripts specifically designed to validate high-throughput performance and concurrency correctness.
+Limitzz includes a production-grade suite of [Grafana k6](https://k6.io/) scripts specifically designed to validate high-throughput performance and concurrency correctness.
 
 ### Key Performance Targets & Test Suites
 
 | Test Suite | File | Key Goals | Execution Model |
 | :--- | :--- | :--- | :--- |
-| **5k RPS Load Test** | [`k6/load-test-5k.js`](file:///home/rarestpreet/Projects/projects/RLaaS/k6/load-test-5k.js) | **5,000 req/sec sustained**, **P95 <= 100-150ms**, zero 5xx errors | `ramping-arrival-rate` (up to 1,500 VUs) |
-| **Concurrency Check** | [`k6/concurrency-check.js`](file:///home/rarestpreet/Projects/projects/RLaaS/k6/concurrency-check.js) | **300 to 500 simultaneous requests** at the exact same instant against 1 bucket | `per-vu-iterations` (300-500 VUs) |
-| **Breaking Point Stress Test** | [`k6/stress-test.js`](file:///home/rarestpreet/Projects/projects/RLaaS/k6/stress-test.js) | **Progressive stress from 3k to 25k RPS** to find system saturation & recovery | Multi-tier `ramping-arrival-rate` (up to 4,000 VUs) |
-| **Full Regression Suite** | [`k6/suite.js`](file:///home/rarestpreet/Projects/projects/RLaaS/k6/suite.js) | Simultaneous 500-VU burst check followed by 5k RPS load ramp | Combined multi-scenario runner |
+| **5k RPS Load Test** | [`k6/load-test-5k.js`](k6/load-test-5k.js) | **5,000 req/sec sustained**, **P95 <= 100-150ms**, zero 5xx errors | `ramping-arrival-rate` (up to 1,500 VUs) |
+| **Concurrency Check** | [`k6/concurrency-check.js`](k6/concurrency-check.js) | **300 to 500 simultaneous requests** at the exact same instant against 1 bucket | `per-vu-iterations` (300-500 VUs) |
+| **Breaking Point Stress Test** | [`k6/stress-test.js`](k6/stress-test.js) | **Progressive stress from 3k to 25k RPS** to find system saturation & recovery | Multi-tier `ramping-arrival-rate` (up to 4,000 VUs) |
+| **Full Regression Suite** | [`k6/suite.js`](k6/suite.js) | Simultaneous 500-VU burst check followed by 5k RPS load ramp | Combined multi-scenario runner |
 
 ### Increased Test Limits & Engine Optimization
 To enable high-throughput 5k RPS and 25k RPS stress testing without artificial local bottlenecks:
@@ -222,7 +234,7 @@ To enable high-throughput 5k RPS and 25k RPS stress testing without artificial l
 
 ### 📊 Empirical Benchmark Results & Findings
 
-Empirical benchmark testing was conducted using **Grafana k6** against containerized RLaaS:
+Empirical benchmark testing was conducted using **Grafana k6** against containerized Limitzz:
 
 | Test Scenario | Total Requests | Throughput | Avg Latency | P90 Latency | P95 Latency | P99 Latency | Error Rate | Verification Finding |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -260,7 +272,7 @@ k6 run k6/stress-test.js
 k6 run k6/suite.js
 ```
 
-> 📖 **For detailed metric descriptions and Linux kernel tuning tips**, see [k6/README.md](file:///home/rarestpreet/Projects/projects/RLaaS/k6/README.md).
+> 📖 **For detailed metric descriptions and Linux kernel tuning tips**, see [k6/README.md](k6/README.md).
 
 ---
 
@@ -279,8 +291,8 @@ k6 run k6/suite.js
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/your-username/RLaaS.git
-   cd RLaaS
+   git clone https://github.com/your-username/Limitzz.git
+   cd Limitzz
    ```
 
 2. **Configure environment variables**:
@@ -293,9 +305,9 @@ k6 run k6/suite.js
    docker compose up --build
    ```
    Docker Compose spins up:
-   - **PostgreSQL 16**: Port `5432` with persistent named volume `rlaas-postgres-data` (`postgres_data:/var/lib/postgresql/data`) preventing data loss across restarts.
+   - **PostgreSQL 16**: Port `5432` with persistent named volume `limitzz-postgres-data` (`postgres_data:/var/lib/postgresql/data`) preventing data loss across restarts.
    - **Redis 7**: Port `6379` (in-memory rate limit token storage)
-   - **RLaaS Backend**: Port `8081` (health monitored via Actuator at `/actuator/health`)
+   - **Limitzz Backend**: Port `8081` (health monitored via Actuator at `/actuator/health`)
 
 ---
 
@@ -348,14 +360,14 @@ The developer console will be accessible at `http://localhost:5173`.
 | **Decision** | `POST` | `/v1/check` | **Evaluate rate limit for an incoming request** | `X-API-Key` |
 | **Health** | `GET` | `/actuator/health` | Comprehensive dependency health status | Public |
 
-> 💡 **For a comprehensive library of ready-to-run curl commands**, refer to [docs/api-curl-requests.md](file:///home/rarestpreet/Projects/projects/RLaaS/docs/api-curl-requests.md).
+> 💡 **For a comprehensive library of ready-to-run curl commands**, refer to [docs/api-curl-requests.md](docs/api-curl-requests.md).
 
 ### Quick cURL Example: Checking Rate Limit
 
 ```bash
 curl -i -X POST "http://localhost:8081/v1/check" \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: rlaas_live_abcdef1234567890" \
+  -H "X-API-Key: limitzz_3f9a1c2b6553f1a0_abcdef1234567890" \
   -d '{
     "endpoint": "/api/v1/payments",
     "clientIp": "203.0.113.195",
@@ -421,7 +433,7 @@ The built-in Developer Console (`http://localhost:5173`) provides control plane 
 ## 📁 Repository Structure
 
 ```
-RLaaS/
+Limitzz/
 ├── .env.example                       # Sample environment configuration
 ├── docker-compose.yml                 # Multi-container orchestration (DB, Redis, Backend, Persistent Volumes)
 ├── Dockerfile                         # Production-grade multi-stage backend Docker build

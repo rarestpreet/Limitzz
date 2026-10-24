@@ -69,7 +69,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         name: resp.name,
         email: resp.email,
       });
-      setSuccessMsg('Authentication successful. Session active (4h TTL).');
+      setSuccessMsg('Signed in.');
       setTimeout(() => {
         onClose();
         if (onSuccessRedirect) onSuccessRedirect();
@@ -102,7 +102,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         name: resp.name,
         email: resp.email,
       });
-      setSuccessMsg('Account created successfully! Session initiated.');
+      setSuccessMsg('Account created. You’re signed in.');
       setTimeout(() => {
         onClose();
         if (onSuccessRedirect) onSuccessRedirect();
@@ -159,38 +159,64 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#09090b]/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div 
-        className="w-full max-w-md bg-[#18181b] border border-white/[0.12] rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060505]/80 backdrop-blur-md animate-in fade-in duration-200">
+      <div
+        className="w-full max-w-md md:max-w-3xl grid md:grid-cols-[1fr_28rem] border border-[#ef233c]/25 shadow-[10px_10px_0_0_#3a0a10] overflow-hidden animate-in fade-in zoom-in-95 duration-300"
         onClick={e => e.stopPropagation()}
       >
+        {/* Side visual */}
+        <aside className="hidden md:flex relative flex-col justify-end p-6 bg-[#7a0a14] overflow-hidden">
+          <video
+            className="absolute inset-0 w-full h-full object-cover"
+            src="/media/auth-intruder.mp4"
+            poster="/media/auth-intruder.jpg"
+            autoPlay
+            muted
+            loop
+            playsInline
+          />
+          <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#060505] via-[#060505]/40 to-transparent" />
+          <div aria-hidden className="absolute inset-0 scanlines opacity-60" />
+          <div aria-hidden className="absolute inset-x-0 h-1/4 bg-gradient-to-b from-transparent via-[#ef233c]/15 to-transparent sweep-down" />
+          <div className="relative">
+            <span className="font-[family-name:var(--font-jp)] text-3xl font-black text-[#ef233c] text-glow">認証</span>
+            <p className="mt-2 font-[family-name:var(--font-display)] uppercase text-xl font-bold text-[#f2efe9] leading-tight">
+              Identify yourself, operator.
+            </p>
+            <p className="mt-2 text-xs text-[#8f8a85] leading-relaxed">
+              Everyone else gets a 403.
+            </p>
+          </div>
+        </aside>
+
+        <div className="bg-[#141011] flex flex-col">
         {/* Top Header */}
         <div className="px-6 pt-5 pb-4 border-b border-white/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-[#f97316]/20 border border-[#f97316]/40 flex items-center justify-center text-[#f97316]">
+            <div className="w-7 h-7 flex items-center justify-center bg-[#ef233c] text-[#060505] chamfer chamfer-sm">
               <ShieldCheck className="w-4 h-4" />
             </div>
-            <span className="font-sans font-bold text-sm text-[#fafafa] tracking-tight">
-              RLaaS Operator Console
+            <span className="font-sans font-bold text-sm text-[#f2efe9] tracking-tight">
+              Limitzz Console
             </span>
           </div>
           <button
             onClick={onClose}
-            className="text-[#a1a1aa] hover:text-[#fafafa] p-1 rounded-lg hover:bg-[#27272a] transition-colors"
+            className="text-[#8f8a85] hover:text-[#f2efe9] p-1 hover:bg-white/[0.06] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Tab Selection */}
-        <div className="p-3 bg-[#131315] border-b border-white/[0.08]">
-          <div className="grid grid-cols-3 gap-1 bg-[#18181b] p-1 rounded-xl border border-white/[0.06] text-xs font-medium">
+        <div className="p-3 bg-[#0e0b0c] border-b border-white/[0.08]">
+          <div className="grid grid-cols-3 gap-1 bg-[#141011] p-1 border border-white/[0.06] text-xs font-medium">
             <button
               onClick={() => handleTabChange('login')}
-              className={`py-2 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all ${
+              className={`py-2 px-2 flex items-center justify-center gap-1.5 transition-all ${
                 activeTab === 'login'
-                  ? 'bg-[#27272a] text-[#fafafa] shadow-sm font-semibold'
-                  : 'text-[#a1a1aa] hover:text-[#fafafa]'
+                  ? 'bg-[#261c1e] text-[#f2efe9] font-semibold'
+                  : 'text-[#8f8a85] hover:text-[#f2efe9]'
               }`}
             >
               <LogIn className="w-3.5 h-3.5" />
@@ -198,10 +224,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </button>
             <button
               onClick={() => handleTabChange('register')}
-              className={`py-2 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all ${
+              className={`py-2 px-2 flex items-center justify-center gap-1.5 transition-all ${
                 activeTab === 'register'
-                  ? 'bg-[#27272a] text-[#fafafa] shadow-sm font-semibold'
-                  : 'text-[#a1a1aa] hover:text-[#fafafa]'
+                  ? 'bg-[#261c1e] text-[#f2efe9] font-semibold'
+                  : 'text-[#8f8a85] hover:text-[#f2efe9]'
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
@@ -209,10 +235,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </button>
             <button
               onClick={() => handleTabChange('otp')}
-              className={`py-2 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all ${
+              className={`py-2 px-2 flex items-center justify-center gap-1.5 transition-all ${
                 activeTab === 'otp'
-                  ? 'bg-[#27272a] text-[#fafafa] shadow-sm font-semibold'
-                  : 'text-[#a1a1aa] hover:text-[#fafafa]'
+                  ? 'bg-[#261c1e] text-[#f2efe9] font-semibold'
+                  : 'text-[#8f8a85] hover:text-[#f2efe9]'
               }`}
             >
               <KeyRound className="w-3.5 h-3.5" />
@@ -223,13 +249,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         {/* Notifications */}
         {errorMsg && (
-          <div className="mx-6 mt-4 p-3 rounded-lg bg-[#93000a]/20 border border-[#f43f5e]/40 text-xs text-[#ffdad6] flex items-center gap-2">
+          <div className="mx-6 mt-4 p-3 border-l-2 border-[#f43f5e] bg-[#93000a]/15 text-xs text-[#ffdad6] flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-[#f43f5e] shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
         {successMsg && (
-          <div className="mx-6 mt-4 p-3 rounded-lg bg-[#003824]/30 border border-[#4edea3]/40 text-xs text-[#4edea3] flex items-center gap-2">
+          <div className="mx-6 mt-4 p-3 bg-[#003824]/30 border border-[#4edea3]/40 text-xs text-[#4edea3] flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{successMsg}</span>
           </div>
@@ -241,24 +267,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           {activeTab === 'login' && (
             <form onSubmit={handleLoginSubmit} className="flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-medium text-[#a1a1aa]">Operator Email</label>
+                <label className="field-label">Operator Email</label>
                 <input
                   type="email"
                   required
                   placeholder="sre@example.com"
                   value={loginEmail}
                   onChange={e => setLoginEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-sans text-[#fafafa] placeholder-[#71717a] focus:outline-none focus:border-[#f97316]"
+                  className="field"
                 />
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-medium text-[#a1a1aa]">Account Password</label>
+                  <label className="field-label">Account Password</label>
                   <button
                     type="button"
                     onClick={() => handleTabChange('otp')}
-                    className="text-[11px] text-[#fb923c] hover:underline"
+                    className="text-[11px] text-[#ff5a36] hover:underline"
                   >
                     Forgot password?
                   </button>
@@ -269,14 +295,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   placeholder="••••••••••••"
                   value={loginPassword}
                   onChange={e => setLoginPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-sans text-[#fafafa] placeholder-[#71717a] focus:outline-none focus:border-[#f97316]"
+                  className="field"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="mt-2 w-full py-2.5 rounded-lg bg-[#f97316] hover:bg-[#fb923c] active:bg-[#ea580c] text-[#09090b] font-semibold text-xs transition-all shadow-[0_0_16px_-2px_rgba(249,115,22,0.4)] disabled:opacity-50 flex items-center justify-center gap-2"
+                className="mt-2 w-full py-2.5 bg-[#ef233c] hover:bg-[#ff3b52] press active:bg-[#b5121b] text-[#060505] font-semibold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 <span>{loading ? 'Authenticating...' : 'Sign In & Issue Session'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -288,31 +314,31 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           {activeTab === 'register' && (
             <form onSubmit={handleRegisterSubmit} className="flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-medium text-[#a1a1aa]">Full Name / Identity</label>
+                <label className="field-label">Full Name / Identity</label>
                 <input
                   type="text"
                   required
                   placeholder="Alex Thorne"
                   value={registerName}
                   onChange={e => setRegisterName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-sans text-[#fafafa] placeholder-[#71717a] focus:outline-none focus:border-[#f97316]"
+                  className="field"
                 />
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-medium text-[#a1a1aa]">Work Email Address</label>
+                <label className="field-label">Work Email Address</label>
                 <input
                   type="email"
                   required
                   placeholder="operator@company.com"
                   value={registerEmail}
                   onChange={e => setRegisterEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-sans text-[#fafafa] placeholder-[#71717a] focus:outline-none focus:border-[#f97316]"
+                  className="field"
                 />
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-medium text-[#a1a1aa]">Secure Password (min 8 chars)</label>
+                <label className="field-label">Secure Password (min 8 chars)</label>
                 <input
                   type="password"
                   required
@@ -320,14 +346,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   placeholder="••••••••••••"
                   value={registerPassword}
                   onChange={e => setRegisterPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-sans text-[#fafafa] placeholder-[#71717a] focus:outline-none focus:border-[#f97316]"
+                  className="field"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="mt-2 w-full py-2.5 rounded-lg bg-[#f97316] hover:bg-[#fb923c] active:bg-[#ea580c] text-[#09090b] font-semibold text-xs transition-all shadow-[0_0_16px_-2px_rgba(249,115,22,0.4)] disabled:opacity-50 flex items-center justify-center gap-2"
+                className="mt-2 w-full py-2.5 bg-[#ef233c] hover:bg-[#ff3b52] press active:bg-[#b5121b] text-[#060505] font-semibold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 <span>{loading ? 'Registering...' : 'Create Account & Start Session'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -340,27 +366,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div className="flex flex-col gap-4">
               {otpStep === 1 ? (
                 <form onSubmit={handleSendOtp} className="flex flex-col gap-4">
-                  <div className="p-3 rounded-xl bg-[#27272a]/60 border border-white/[0.08] text-xs flex items-start gap-2.5">
-                    <KeyRound className="w-4 h-4 text-[#f97316] shrink-0 mt-0.5" />
+                  <div className="p-3 bg-[#261c1e]/60 border border-white/[0.08] text-xs flex items-start gap-2.5">
+                    <KeyRound className="w-4 h-4 text-[#ef233c] shrink-0 mt-0.5" />
                     <div>
-                      <span className="font-semibold text-[#fafafa]">Password Reset Verification</span>
-                      <p className="text-[11px] text-[#a1a1aa] mt-0.5 leading-relaxed">
+                      <span className="font-semibold text-[#f2efe9]">Password Reset Verification</span>
+                      <p className="text-[11px] text-[#8f8a85] mt-0.5 leading-relaxed">
                         Enter your registered account email below. We will send a secure 6-digit one-time password (OTP) to verify your identity and allow you to set a new password.
                       </p>
                     </div>
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-xs font-medium text-[#a1a1aa]">Account Registered Email</label>
+                    <label className="field-label">Account Registered Email</label>
                     <input
                       type="email"
                       required
                       placeholder="operator@company.com"
                       value={otpEmail}
                       onChange={e => setOtpEmail(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-sans text-[#fafafa] placeholder-[#71717a] focus:outline-none focus:border-[#f97316]"
+                      className="field"
                     />
-                    <p className="text-[11px] text-[#71717a]">
+                    <p className="text-[11px] text-[#77716c]">
                       A 6-digit verification code will be dispatched to this inbox (valid for 5 minutes).
                     </p>
                   </div>
@@ -368,7 +394,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full py-2.5 rounded-lg bg-[#f97316] hover:bg-[#fb923c] text-[#09090b] font-semibold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                    className="w-full py-2.5 bg-[#ef233c] hover:bg-[#ff3b52] press text-[#060505] font-semibold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                   >
                     <span>{loading ? 'Sending Code...' : 'Send Password Reset Code'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -376,18 +402,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </form>
               ) : (
                 <form onSubmit={handleResetPassword} className="flex flex-col gap-4">
-                  <div className="p-3 rounded-xl bg-[#27272a]/60 border border-white/[0.08] text-xs flex items-start gap-2.5">
+                  <div className="p-3 bg-[#261c1e]/60 border border-white/[0.08] text-xs flex items-start gap-2.5">
                     <CheckCircle2 className="w-4 h-4 text-[#4edea3] shrink-0 mt-0.5" />
                     <div>
-                      <span className="font-semibold text-[#fafafa]">Enter Verification Code</span>
-                      <p className="text-[11px] text-[#a1a1aa] mt-0.5 leading-relaxed">
-                        Check your inbox at <strong className="text-[#fafafa] font-mono">{otpEmail}</strong> for the 6-digit code. Then choose your new password.
+                      <span className="font-semibold text-[#f2efe9]">Enter Verification Code</span>
+                      <p className="text-[11px] text-[#8f8a85] mt-0.5 leading-relaxed">
+                        Check your inbox at <strong className="text-[#f2efe9] font-mono">{otpEmail}</strong> for the 6-digit code. Then choose your new password.
                       </p>
                     </div>
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-xs font-medium text-[#a1a1aa]">6-Digit Verification Code</label>
+                    <label className="field-label">6-Digit Verification Code</label>
                     <input
                       type="text"
                       required
@@ -395,12 +421,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       placeholder="123456"
                       value={otpCode}
                       onChange={e => setOtpCode(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-[#131315] border border-white/[0.1] text-sm font-mono tracking-widest text-[#fafafa] placeholder-[#71717a] focus:outline-none focus:border-[#f97316]"
+                      className="w-full px-3.5 py-2.5 bg-[#0e0b0c] border border-white/[0.1] text-sm font-mono tracking-widest text-[#f2efe9] placeholder-[#77716c] focus:outline-none focus:border-[#ef233c]"
                     />
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-xs font-medium text-[#a1a1aa]">New Account Password (min 8 chars)</label>
+                    <label className="field-label">New Account Password (min 8 chars)</label>
                     <input
                       type="password"
                       required
@@ -408,7 +434,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       placeholder="••••••••••••"
                       value={otpNewPassword}
                       onChange={e => setOtpNewPassword(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-[#131315] border border-white/[0.1] text-xs font-sans text-[#fafafa] placeholder-[#71717a] focus:outline-none focus:border-[#f97316]"
+                      className="field"
                     />
                   </div>
 
@@ -416,14 +442,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setOtpStep(1)}
-                      className="py-2 px-3 rounded-lg bg-[#27272a] text-[#a1a1aa] hover:text-[#fafafa] text-xs font-medium"
+                      className="py-2 px-3 bg-[#261c1e] text-[#8f8a85] hover:text-[#f2efe9] text-xs font-medium"
                     >
                       Back
                     </button>
                     <button
                       type="submit"
                       disabled={loading}
-                      className="flex-1 py-2.5 rounded-lg bg-[#f97316] hover:bg-[#fb923c] text-[#09090b] font-semibold text-xs transition-all disabled:opacity-50"
+                      className="flex-1 py-2.5 bg-[#ef233c] hover:bg-[#ff3b52] press text-[#060505] font-semibold text-xs transition-all disabled:opacity-50"
                     >
                       {loading ? 'Updating Password...' : 'Verify & Set New Password'}
                     </button>
@@ -432,6 +458,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               )}
             </div>
           )}
+        </div>
         </div>
       </div>
     </div>

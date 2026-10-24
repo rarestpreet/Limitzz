@@ -1,76 +1,57 @@
 import React from 'react';
-import { Layers, Shield, KeyRound, Cpu } from 'lucide-react';
+import { Reveal } from '../fx/Reveal';
+import { SectionHead } from '../fx/SectionHead';
 
 export const FeatureCards: React.FC = () => {
   const features = [
     {
-      icon: Cpu,
-      title: 'Token Bucket Algorithm',
+      title: 'No limiter code to own',
       description:
-        'Continuous fractional refills with burst capacity control executed atomically via Redis Lua scripts without concurrency race conditions.',
-      tag: 'BURST TOLERANT',
+        'Stop rebuilding rate limiting in every service. Make one call before your handler runs; we keep the counters, the clocks and the edge cases.',
+      spec: 'POST /v1/check',
     },
     {
-      icon: Layers,
-      title: 'Anchored Window Counter',
+      title: 'Limits per user, IP or route',
       description:
-        'Fixed wall-clock boundaries with deterministic reset intervals. Ideal for hourly and daily API consumption quotas.',
-      tag: 'QUOTA COMPLIANT',
+        'Count per user so one heavy customer can’t starve the rest, per IP to stop floods, or per route to shield a fragile dependency. Or combine them.',
+      spec: 'userId · clientIp · endpoint',
     },
     {
-      icon: KeyRound,
-      title: 'Polymorphic Key Strategies',
+      title: 'Change limits without deploying',
       description:
-        'Extract rate limiting target identity dynamically by Client IP, Authenticated User ID, API Key hash, or Custom Header headers.',
-      tag: 'MULTI-TENANT',
+        'Edit a policy in the dashboard and it applies to the next request. No redeploys, no config files scattered across services.',
+      spec: 'policy studio',
     },
     {
-      icon: Shield,
-      title: 'Resilient Fail Modes',
+      title: 'Responses clients already understand',
       description:
-        'Configure per-policy behavior when Redis or edge network encounters transient faults: gracefully degrade via FAIL_OPEN or strictly protect via FAIL_CLOSED.',
-      tag: 'CIRCUIT SAFE',
+        'Allowed calls get 200. Limited calls get 429 with Retry-After and X-RateLimit headers, so well-behaved clients back off on their own.',
+      spec: '200 | 429',
     },
   ];
 
   return (
-    <section className="w-full py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-white/[0.08]">
-      <div className="flex flex-col items-center text-center mb-10">
-        <span className="text-xs font-mono uppercase tracking-widest text-[#fb923c] mb-2 font-semibold">
-          Engineered for Technical Operators
-        </span>
-        <h2 className="text-2xl sm:text-3xl font-bold text-[#fafafa] tracking-tight">
-          Centralized Policy Decisions, Distributed Enforcement
-        </h2>
-      </div>
+    <section className="relative w-full py-24 px-4 sm:px-6 lg:px-8 max-w-site mx-auto">
+      <Reveal>
+        <SectionHead index="03" label="Why Limitzz" jp="理由" title="Protection you don’t have to build." />
+      </Reveal>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {features.map((feat, idx) => {
-          const Icon = feat.icon;
-          return (
-            <div
-              key={idx}
-              className="p-5 rounded-xl bg-[#18181b] border border-white/[0.08] hover:border-[#f97316]/40 flex flex-col justify-between transition-all group hover:bg-[#1f1f21]"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <div className="w-10 h-10 rounded-lg bg-[#131315] border border-white/[0.08] flex items-center justify-center text-[#f97316] group-hover:scale-105 transition-transform">
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#131315] text-[#a1a1aa] border border-white/[0.06] font-semibold">
-                    {feat.tag}
-                  </span>
-                </div>
-                <h3 className="text-base font-semibold text-[#fafafa] mb-2">{feat.title}</h3>
-                <p className="text-xs text-[#a1a1aa] leading-relaxed">{feat.description}</p>
+      {/* Shared-border grid: lines belong to the grid, not to cards */}
+      <div className="mt-10 grid grid-cols-1 md:grid-cols-2 border-l border-t border-white/[0.12]">
+        {features.map((feat, idx) => (
+          <Reveal key={feat.title} delay={idx * 80} className="border-r border-b border-white/[0.12]">
+            <article className="group relative h-full p-7 sm:p-9 transition-colors hover:bg-[#ef233c]/[0.04]">
+              <div className="flex items-start justify-between gap-6">
+                <span className="font-[family-name:var(--font-display)] text-6xl font-bold leading-none text-transparent [-webkit-text-stroke:1px_#3a3330] group-hover:[-webkit-text-stroke:1px_#ef233c] transition-all">
+                  {String(idx + 1).padStart(2, '0')}
+                </span>
+                <code className="font-mono text-[10.5px] text-[#77716c] text-right pt-1">{feat.spec}</code>
               </div>
-
-              <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center gap-1.5 text-[11px] font-mono text-[#fb923c]">
-                <span>Ready for edge runtime</span>
-              </div>
-            </div>
-          );
-        })}
+              <h3 className="mt-8 text-xl font-semibold text-[#f2efe9]">{feat.title}</h3>
+              <p className="mt-3 text-sm text-[#8f8a85] leading-relaxed max-w-md">{feat.description}</p>
+            </article>
+          </Reveal>
+        ))}
       </div>
     </section>
   );

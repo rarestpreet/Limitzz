@@ -5,7 +5,7 @@ import { textSummary } from 'https://jslib.k6.io/k6-summary/0.0.2/index.js';
 
 /**
  * ============================================================================
- * RLaaS Progressive Stress Test (Finding System Breaking Point)
+ * Limitzz Progressive Stress Test (Finding System Breaking Point)
  * ============================================================================
  * 
  * Objective:
@@ -116,7 +116,7 @@ export function handleSummary(data) {
   const banner = [
     '',
     '======================================================================',
-    '                   RLAAS STRESS TEST REPORT                          ',
+    '                   LIMITZZ STRESS TEST REPORT                          ',
     '======================================================================',
     ` Total Requests Dispatched  : ${httpReqs}`,
     ` Average Throughput         : ${rpsRate} req/sec`,

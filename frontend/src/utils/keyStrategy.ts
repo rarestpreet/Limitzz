@@ -13,38 +13,38 @@ export const KEY_STRATEGY_DETAILS: Record<'IP' | 'USER_ID' | 'ENDPOINT' | 'CUSTO
   IP: {
     type: 'IP',
     label: 'Client IP',
-    badge: 'Network Origin',
+    badge: 'Per IP',
     shortDesc: 'Rate limits per client IP origin',
     hoverOverview:
-      'Extracts clientIp from request body. Clamps rate limits per remote IP address, protecting against DDoS or brute-force attacks from a single client host.',
-    example: 'ip:192.168.1.100',
+      'Each client IP gets its own limit. Send clientIp with every check. Stops a single host from flooding or brute-forcing you.',
+    example: 'clientIp: 192.168.1.100',
   },
   USER_ID: {
     type: 'USER_ID',
     label: 'User ID',
-    badge: 'Identity Scoped',
+    badge: 'Per user',
     shortDesc: 'Rate limits per authenticated user',
     hoverOverview:
-      'Extracts userId from request body. Unique and constant for a device or authenticated user across network switches and IP churn, maintaining persistent per-user quotas.',
-    example: 'user:usr_98a72b',
+      'Each user gets their own limit, even when their IP changes. Send userId with every check.',
+    example: 'userId: usr_98a72b',
   },
   ENDPOINT: {
     type: 'ENDPOINT',
     label: 'Endpoint',
-    badge: 'Global Route',
+    badge: 'Shared',
     shortDesc: 'Generic limit on API route',
     hoverOverview:
-      'Extracts endpoint from request body. Enforces a generic shared rate limit on an API route across all callers, regardless of device, IP, or user identity.',
-    example: 'endpoint:/api/v1/checkout',
+      'One shared limit for the whole route, across every caller. Useful to protect a fragile downstream.',
+    example: 'endpoint: /api/v1/checkout',
   },
   CUSTOM: {
     type: 'CUSTOM',
-    label: 'Custom (Composite)',
-    badge: 'Multi-Attribute',
-    shortDesc: 'Combines multiple keys into composite key',
+    label: 'Combined',
+    badge: 'Combined',
+    shortDesc: 'Per unique combination of fields',
     hoverOverview:
-      'Combines multiple strategies together (e.g. User ID + Client IP, or User ID + Endpoint) into a composite compound key for fine-grained multi-tier throttling.',
-    example: 'user:usr_98a:ip:10.0.0.1',
+      'Combine fields, e.g. user + IP, so each unique combination gets its own limit.',
+    example: 'userId + clientIp',
   },
 };
 

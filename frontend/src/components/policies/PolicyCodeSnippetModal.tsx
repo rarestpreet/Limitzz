@@ -39,7 +39,7 @@ export const PolicyCodeSnippetModal: React.FC<PolicyCodeSnippetModalProps> = ({
   const [selectedLanguage, setSelectedLanguage] = useState<SupportedLanguage>('javascript');
   const [copied, setCopied] = useState(false);
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
-  const [selectedApiKey, setSelectedApiKey] = useState<string>('rlaas_live_your_api_key_here');
+  const [selectedApiKey, setSelectedApiKey] = useState<string>('limitzz_your_api_key');
   const [customApiKey, setCustomApiKey] = useState<string>('');
   const [useCustomKey, setUseCustomKey] = useState<boolean>(false);
 
@@ -59,14 +59,14 @@ export const PolicyCodeSnippetModal: React.FC<PolicyCodeSnippetModalProps> = ({
           setApiKeys(activeKeys);
           if (activeKeys.length > 0) {
             // Mask or use prefix + truncated
-            setSelectedApiKey(`rlaas_live_${activeKeys[0].prefix}_...`);
+            setSelectedApiKey(`${activeKeys[0].prefix}_YOUR_SECRET`);
           } else {
-            setSelectedApiKey('rlaas_live_your_api_key_here');
+            setSelectedApiKey('limitzz_your_api_key');
           }
         })
         .catch(() => {
           // Fallback to placeholder
-          setSelectedApiKey('rlaas_live_your_api_key_here');
+          setSelectedApiKey('limitzz_your_api_key');
         });
     }
   }, [isOpen]);
@@ -109,74 +109,72 @@ export const PolicyCodeSnippetModal: React.FC<PolicyCodeSnippetModalProps> = ({
   const customFields = (policy.keyStrategy?.fields || policy.keyStrategy?.custom || []) as string[];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#09090b]/85 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060505]/85 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto">
       <div 
-        className="w-full max-w-4xl bg-[#18181b] border border-white/[0.12] rounded-2xl shadow-2xl p-6 flex flex-col gap-5 my-8 max-h-[90vh]"
+        className="w-full max-w-4xl sheet p-6 flex flex-col gap-5 my-8 max-h-[90vh]"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-start justify-between pb-4 border-b border-white/[0.08]">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#fb923c]/20 border border-[#fb923c]/40 flex items-center justify-center text-[#fb923c]">
+            <div className="w-10 h-10 flex items-center justify-center bg-[#ef233c] text-[#060505] chamfer chamfer-sm">
               <Code2 className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-[#fafafa]">
-                  RLaaS Gateway Integration Snippet
+                <h3 className="font-[family-name:var(--font-display)] uppercase text-lg font-bold tracking-wide text-[#f2efe9]">
+                  Integration code
                 </h3>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#fb923c]/15 text-[#fb923c] font-semibold border border-[#fb923c]/30">
+                <span className="stamp text-[#ff5a36]">
                   {strategyLabel}
                 </span>
               </div>
-              <div className="flex items-center gap-2 mt-0.5 text-xs text-[#a1a1aa] font-mono">
-                <span>Project: <strong className="text-[#fafafa] font-sans">{projectName}</strong></span>
+              <div className="flex items-center gap-2 mt-0.5 text-xs text-[#8f8a85] font-mono">
+                <span>Project: <strong className="text-[#f2efe9] font-sans">{projectName}</strong></span>
                 <span>·</span>
-                <span>Policy: <strong className="text-[#fafafa] font-sans">{policy.name}</strong></span>
+                <span>Policy: <strong className="text-[#f2efe9] font-sans">{policy.name}</strong></span>
                 <span>·</span>
-                <span className="text-[#fb923c]">{policy.endpoint}</span>
+                <span className="text-[#ff5a36]">{policy.endpoint}</span>
               </div>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#a1a1aa] hover:text-[#fafafa] hover:bg-white/[0.06] transition-colors"
+            className="p-1.5 text-[#8f8a85] hover:text-[#f2efe9] hover:bg-white/[0.06] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Configuration Bar (Host URL, API Key & Language Tabs) */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 bg-[#131315] rounded-xl border border-white/[0.06] text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 border border-white/[0.1] text-xs">
           {/* Host URL input */}
           <div className="flex flex-col gap-1">
-            <label className="text-[10px] font-semibold uppercase tracking-wider text-[#a1a1aa] flex items-center gap-1">
-              <Globe className="w-3 h-3 text-[#fb923c]" />
-              RLaaS Gateway Host
+            <label className="field-label">
+              Limitzz base URL
             </label>
             <input
               type="text"
               value={hostUrl}
               onChange={e => setHostUrl(e.target.value)}
               placeholder="http://localhost:8081"
-              className="px-2.5 py-1.5 rounded-lg bg-[#18181b] border border-white/[0.1] font-mono text-xs text-[#fafafa] focus:outline-none focus:border-[#fb923c]"
+              className="field font-mono"
             />
           </div>
 
           {/* API Key selector */}
           <div className="flex flex-col gap-1 md:col-span-2">
             <div className="flex items-center justify-between">
-              <label className="text-[10px] font-semibold uppercase tracking-wider text-[#a1a1aa] flex items-center gap-1">
-                <Key className="w-3 h-3 text-[#fb923c]" />
-                Target API Key
+              <label className="field-label">
+                API key
               </label>
               <button
                 type="button"
                 onClick={() => setUseCustomKey(!useCustomKey)}
-                className="text-[10px] text-[#fb923c] hover:underline font-mono"
+                className="text-[10px] text-[#ff5a36] hover:underline font-mono"
               >
-                {useCustomKey ? 'Use Existing Key' : 'Enter Custom Secret'}
+                {useCustomKey ? 'Pick one of my keys' : 'Paste a key'}
               </button>
             </div>
 
@@ -185,24 +183,24 @@ export const PolicyCodeSnippetModal: React.FC<PolicyCodeSnippetModalProps> = ({
                 type="text"
                 value={customApiKey}
                 onChange={e => setCustomApiKey(e.target.value)}
-                placeholder="rlaas_live_..."
-                className="px-2.5 py-1.5 rounded-lg bg-[#18181b] border border-white/[0.1] font-mono text-xs text-[#fafafa] focus:outline-none focus:border-[#fb923c]"
+                placeholder="limitzz_..."
+                className="field font-mono"
               />
             ) : (
               <select
                 value={selectedApiKey}
                 onChange={e => setSelectedApiKey(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg bg-[#18181b] border border-white/[0.1] font-mono text-xs text-[#fafafa] focus:outline-none focus:border-[#fb923c]"
+                className="field font-mono"
               >
                 {apiKeys.length > 0 ? (
                   apiKeys.map(k => (
-                    <option key={k.id} value={`rlaas_live_${k.prefix}_[YOUR_SECRET]`}>
-                      {k.name} ({k.prefix}...) - Active
+                    <option key={k.id} value={`${k.prefix}_YOUR_SECRET`}>
+                      {k.name} ({k.prefix}…)
                     </option>
                   ))
                 ) : (
-                  <option value="rlaas_live_your_api_key_here">
-                    Placeholder (rlaas_live_your_api_key_here)
+                  <option value="limitzz_your_api_key">
+                    Placeholder (limitzz_your_api_key)
                   </option>
                 )}
               </select>
@@ -212,43 +210,43 @@ export const PolicyCodeSnippetModal: React.FC<PolicyCodeSnippetModalProps> = ({
 
         {/* Language Tabs & Copy Button */}
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 bg-[#131315] p-1 rounded-xl border border-white/[0.08]">
+          <div className="flex items-end overflow-x-auto">
             <button
               onClick={() => setSelectedLanguage('javascript')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-all ${
+              className={`px-3 py-2 text-xs font-mono uppercase tracking-[0.08em] whitespace-nowrap transition-colors ${
                 selectedLanguage === 'javascript'
-                  ? 'bg-[#fb923c]/20 text-[#fb923c] border border-[#fb923c]/30 font-bold shadow-sm'
-                  : 'text-[#a1a1aa] hover:text-[#fafafa]'
+                  ? 'text-[#f2efe9] border-b-2 border-[#ef233c]'
+                  : 'text-[#77716c] hover:text-[#e5e1e4] border-b-2 border-transparent'
               }`}
             >
-              JavaScript (Node)
+              Node.js
             </button>
             <button
               onClick={() => setSelectedLanguage('java')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-all ${
+              className={`px-3 py-2 text-xs font-mono uppercase tracking-[0.08em] whitespace-nowrap transition-colors ${
                 selectedLanguage === 'java'
-                  ? 'bg-[#fb923c]/20 text-[#fb923c] border border-[#fb923c]/30 font-bold shadow-sm'
-                  : 'text-[#a1a1aa] hover:text-[#fafafa]'
+                  ? 'text-[#f2efe9] border-b-2 border-[#ef233c]'
+                  : 'text-[#77716c] hover:text-[#e5e1e4] border-b-2 border-transparent'
               }`}
             >
-              Java (HttpClient)
+              Java
             </button>
             <button
               onClick={() => setSelectedLanguage('python')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-all ${
+              className={`px-3 py-2 text-xs font-mono uppercase tracking-[0.08em] whitespace-nowrap transition-colors ${
                 selectedLanguage === 'python'
-                  ? 'bg-[#fb923c]/20 text-[#fb923c] border border-[#fb923c]/30 font-bold shadow-sm'
-                  : 'text-[#a1a1aa] hover:text-[#fafafa]'
+                  ? 'text-[#f2efe9] border-b-2 border-[#ef233c]'
+                  : 'text-[#77716c] hover:text-[#e5e1e4] border-b-2 border-transparent'
               }`}
             >
-              Python (Requests)
+              Python
             </button>
             <button
               onClick={() => setSelectedLanguage('curl')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-all ${
+              className={`px-3 py-2 text-xs font-mono uppercase tracking-[0.08em] whitespace-nowrap transition-colors ${
                 selectedLanguage === 'curl'
-                  ? 'bg-[#fb923c]/20 text-[#fb923c] border border-[#fb923c]/30 font-bold shadow-sm'
-                  : 'text-[#a1a1aa] hover:text-[#fafafa]'
+                  ? 'text-[#f2efe9] border-b-2 border-[#ef233c]'
+                  : 'text-[#77716c] hover:text-[#e5e1e4] border-b-2 border-transparent'
               }`}
             >
               cURL
@@ -257,43 +255,43 @@ export const PolicyCodeSnippetModal: React.FC<PolicyCodeSnippetModalProps> = ({
 
           <button
             onClick={handleCopy}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold font-mono transition-all border ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold font-mono transition-all border ${
               copied
                 ? 'bg-[#4edea3]/20 text-[#4edea3] border-[#4edea3]/40'
-                : 'bg-[#27272a] text-[#fafafa] border-white/[0.1] hover:bg-[#353437] hover:border-[#fb923c]/40'
+                : 'text-[#f2efe9] border-white/[0.14] hover:border-white/30'
             }`}
           >
             {copied ? (
               <>
                 <Check className="w-3.5 h-3.5 text-[#4edea3]" />
-                <span>Copied!</span>
+                <span>Copied</span>
               </>
             ) : (
               <>
-                <Copy className="w-3.5 h-3.5 text-[#fb923c]" />
-                <span>Copy Code</span>
+                <Copy className="w-3.5 h-3.5 text-[#ff5a36]" />
+                <span>Copy</span>
               </>
             )}
           </button>
         </div>
 
         {/* Code Snippet Box */}
-        <div className="relative rounded-xl bg-[#0d0d0e] border border-white/[0.1] p-4 font-mono text-xs text-[#fafafa] overflow-x-auto max-h-[380px] shadow-inner">
+        <div className="relative bg-[#060505] border border-white/[0.1] shadow-[inset_3px_0_0_0_#ef233c] p-4 font-mono text-xs text-[#e5e1e4] overflow-auto max-h-[380px]">
           <pre className="leading-relaxed">
             <code>{snippetCode}</code>
           </pre>
         </div>
 
         {/* Key Strategy & Execution Overview Note */}
-        <div className="p-3 rounded-xl bg-[#131315] border border-white/[0.06] flex items-center justify-between text-xs text-[#a1a1aa]">
+        <div className="p-3 bg-[#080606] border border-white/[0.08] flex items-center justify-between text-xs text-[#8f8a85]">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#4edea3] shrink-0" />
             <span>
-              Pre-execution guard queries <code className="text-[#fb923c]">POST /v1/check</code> before invoking your dummy business method.
+              Call <code className="text-[#ff5a36]">POST /v1/check</code> before running your handler. Only continue on 200.
             </span>
           </div>
-          <span className="text-[10px] font-mono text-[#71717a]">
-            Status 200 = Allowed · Status 429 = Throttled
+          <span className="text-[10px] font-mono text-[#77716c]">
+            200 allowed · 429 limited
           </span>
         </div>
       </div>

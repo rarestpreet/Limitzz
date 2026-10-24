@@ -1,4 +1,4 @@
-name: RLaaS Release & Deploy
+name: Limitzz Release & Deploy
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ghcr.io/rarestpreet/rlaas
+  IMAGE_NAME: ghcr.io/rarestpreet/limitzz
 
 jobs:
   build-and-push:
@@ -79,15 +79,15 @@ jobs:
           script: |
             set -e
 
-            mkdir -p /opt/rlaas
-            cd /opt/rlaas
+            mkdir -p /opt/limitzz
+            cd /opt/limitzz
 
             # Authenticate Docker daemon on EC2 to pull from GHCR
             echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u rarestpreet --password-stdin
 
             # Pull the target release image (tag set by release, fallback to latest)
             IMAGE_TAG="${{ needs.build-and-push.outputs.image_tag }}"
-            docker pull ghcr.io/rarestpreet/rlaas:${IMAGE_TAG:-latest}
+            docker pull ghcr.io/rarestpreet/limitzz:${IMAGE_TAG:-latest}
 
             # Export variables for docker-compose.prod.yml
             export IMAGE_TAG="${IMAGE_TAG:-latest}"
@@ -98,7 +98,7 @@ jobs:
             # Deploy/update services (postgres, redis, backend)
             docker compose -f docker-compose.prod.yml up -d --no-deps backend
 
-            echo "Deployed rlaas:${IMAGE_TAG:-latest} successfully"
+            echo "Deployed limitzz:${IMAGE_TAG:-latest} successfully"
 
       - name: Cleanup EC2 Docker Resources
         uses: appleboy/ssh-action@v1.0.3
@@ -109,11 +109,11 @@ jobs:
           script: |
             IMAGE_TAG="${{ needs.build-and-push.outputs.image_tag }}"
 
-            # Remove older rlaas image tags except the deployed tag and latest
-            echo "Removing superseded rlaas image tags..."
-            docker images ghcr.io/rarestpreet/rlaas --format "{{.Tag}}" | \
+            # Remove older limitzz image tags except the deployed tag and latest
+            echo "Removing superseded limitzz image tags..."
+            docker images ghcr.io/rarestpreet/limitzz --format "{{.Tag}}" | \
               grep -v -E "^(${IMAGE_TAG:-latest}|latest)$" | \
-              xargs -r -I{} docker rmi ghcr.io/rarestpreet/rlaas:{} || true
+              xargs -r -I{} docker rmi ghcr.io/rarestpreet/limitzz:{} || true
 
             # Prune dangling/untagged image layers
             echo "Pruning dangling images..."
@@ -127,7 +127,7 @@ jobs:
             echo "Pruning build cache..."
             docker builder prune -f
 
-            # Prune unused networks (rlaas-network remains because it is active)
+            # Prune unused networks (limitzz-network remains because it is active)
             echo "Pruning unused networks..."
             docker network prune -f
 

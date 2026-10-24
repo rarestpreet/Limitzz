@@ -7,7 +7,7 @@ export interface ApiError {
 }
 
 export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem('rlaas_token');
+  const token = localStorage.getItem('limitzz_token');
   const headers = new Headers(options.headers || {});
 
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
@@ -25,8 +25,10 @@ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): 
 
   if (!response.ok) {
     let errorMessage = `HTTP Error ${response.status}: ${response.statusText}`;
+    let errorTitle: string | undefined;
     try {
       const data = await response.json();
+      errorTitle = data.error;
       if (data.message) {
         errorMessage = data.message;
       } else if (typeof data === 'string') {
@@ -43,12 +45,16 @@ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): 
 
     if (response.status === 401) {
       // Session expired or invalid
-      localStorage.removeItem('rlaas_token');
-      localStorage.removeItem('rlaas_user');
-      window.dispatchEvent(new Event('rlaas_auth_change'));
+      localStorage.removeItem('limitzz_token');
+      localStorage.removeItem('limitzz_user');
+      window.dispatchEvent(new Event('limitzz_auth_change'));
     }
 
-    throw new Error(errorMessage);
+    const error: any = new Error(errorMessage);
+    error.status = response.status;
+    // 403 with "Quota Exceeded" means a plan allowance ran out, not a permissions problem
+    error.isQuotaError = response.status === 403 && /quota/i.test(errorMessage + ' ' + (errorTitle ?? ''));
+    throw error;
   }
 
   // Handle 204 No Content
