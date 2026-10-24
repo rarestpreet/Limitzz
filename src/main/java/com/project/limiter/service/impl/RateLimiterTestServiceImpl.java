@@ -41,6 +41,9 @@ public class RateLimiterTestServiceImpl implements RateLimiterTestService {
 
     @Override
     public List<PolicyResponse> getDemoPolicies() {
+        if (SystemDemoDataInitializer.DEMO_PROJECT_ID == null) {
+            return Collections.emptyList();
+        }
         return policyRepository.findByProjectId(SystemDemoDataInitializer.DEMO_PROJECT_ID)
                 .stream()
                 .map(EntityMapper::toPolicyResponse)
@@ -64,13 +67,21 @@ public class RateLimiterTestServiceImpl implements RateLimiterTestService {
         Policy dbPolicy = null;
         if (request.getPolicyId() != null) {
             dbPolicy = policyRepository.findById(request.getPolicyId()).orElse(null);
-        } else if (request.getEndpoint() != null && !request.getEndpoint().isBlank()) {
+        } else if (request.getEndpoint() != null && !request.getEndpoint().isBlank() && SystemDemoDataInitializer.DEMO_PROJECT_ID != null) {
             dbPolicy = policyRepository.findByProjectIdAndEndpoint(SystemDemoDataInitializer.DEMO_PROJECT_ID, request.getEndpoint().trim()).orElse(null);
         }
 
+        if (dbPolicy == null && SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID != null) {
+            dbPolicy = policyRepository.findById(SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID).orElse(null);
+        }
+
+        if (dbPolicy == null && SystemDemoDataInitializer.DEMO_PROJECT_ID != null) {
+            dbPolicy = policyRepository.findByProjectId(SystemDemoDataInitializer.DEMO_PROJECT_ID)
+                    .stream().findFirst().orElse(null);
+        }
+
         if (dbPolicy == null) {
-            dbPolicy = policyRepository.findById(SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID)
-                    .orElseThrow(() -> new IllegalStateException("System default demo policy not found in database"));
+            throw new IllegalStateException("System default demo policy not found in database");
         }
 
         FailMode failMode = dbPolicy.getFailMode() != null
