@@ -5,18 +5,24 @@ import { Footer } from './components/layout/Footer';
 import { HeroSection } from './components/landing/HeroSection';
 import { QuickTestBench } from './components/landing/QuickTestBench';
 import { FeatureCards } from './components/landing/FeatureCards';
+import { DefenseLayers } from './components/landing/DefenseLayers';
+import { GatekeeperCTA } from './components/landing/GatekeeperCTA';
+import { AmbientBackground } from './components/fx/AmbientBackground';
+import { DocsView } from './components/docs/DocsView';
 import { AuthModal } from './components/auth/AuthModal';
 import { KeyStudioView } from './components/keys/KeyStudioView';
 import { PolicyStudioView } from './components/policies/PolicyStudioView';
 
 const MainContent: React.FC = () => {
   const { isAuthenticated } = useAuth();
-  const [currentView, setCurrentView] = useState<'landing' | 'policies' | 'keys'>('landing');
+  const [currentView, setCurrentView] = useState<'landing' | 'policies' | 'keys' | 'docs'>(() =>
+    window.location.hash === '#docs' ? 'docs' : 'landing'
+  );
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [authInitialTab, setAuthInitialTab] = useState<'login' | 'register'>('login');
-  const [targetViewAfterAuth, setTargetViewAfterAuth] = useState<'landing' | 'policies' | 'keys'>('landing');
+  const [targetViewAfterAuth, setTargetViewAfterAuth] = useState<'landing' | 'policies' | 'keys' | 'docs'>('landing');
 
-  const handleNavigate = (view: 'landing' | 'policies' | 'keys') => {
+  const handleNavigate = (view: 'landing' | 'policies' | 'keys' | 'docs') => {
     if ((view === 'policies' || view === 'keys') && !isAuthenticated) {
       setTargetViewAfterAuth(view);
       setAuthInitialTab('login');
@@ -24,6 +30,8 @@ const MainContent: React.FC = () => {
       return;
     }
     setCurrentView(view);
+    // Docs get a shareable URL; other views stay on the bare path
+    window.history.replaceState(null, '', view === 'docs' ? '#docs' : window.location.pathname);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -45,7 +53,9 @@ const MainContent: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#09090b] text-[#e5e1e4]">
+    <div className="relative min-h-screen flex flex-col bg-[#060505] text-[#e5e1e4]">
+      <AmbientBackground />
+
       {/* Top Header */}
       <Header
         currentView={currentView}
@@ -54,7 +64,7 @@ const MainContent: React.FC = () => {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 w-full">
+      <main key={currentView} className="relative z-10 flex-1 w-full animate-in fade-in slide-in-from-bottom-2 duration-300">
         {currentView === 'landing' && (
           <>
             <HeroSection
@@ -62,14 +72,22 @@ const MainContent: React.FC = () => {
               onNavigateKeys={() => handleNavigate('keys')}
               onOpenAuth={() => handleOpenAuth('login')}
             />
+            <DefenseLayers />
             <QuickTestBench onOpenAuth={handleOpenAuth} />
             <FeatureCards />
+            <GatekeeperCTA
+              primaryLabel={isAuthenticated ? 'Configure a policy' : 'Claim your API key'}
+              onPrimary={() => (isAuthenticated ? handleNavigate('policies') : handleOpenAuth('register'))}
+              onDocs={() => handleNavigate('docs')}
+            />
           </>
         )}
 
         {currentView === 'keys' && <KeyStudioView />}
 
         {currentView === 'policies' && <PolicyStudioView />}
+
+        {currentView === 'docs' && <DocsView onNavigate={handleNavigate} />}
       </main>
 
       {/* Footer */}
