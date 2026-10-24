@@ -26,8 +26,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const initAuth = () => {
     try {
-      const savedToken = localStorage.getItem('rlaas_token');
-      const savedUser = localStorage.getItem('rlaas_user');
+      const savedToken = localStorage.getItem('limitzz_token');
+      const savedUser = localStorage.getItem('limitzz_user');
       if (savedToken && savedUser) {
         setToken(savedToken);
         setUser(JSON.parse(savedUser));
@@ -50,13 +50,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       initAuth();
     };
 
-    window.addEventListener('rlaas_auth_change', handleAuthChange);
-    return () => window.removeEventListener('rlaas_auth_change', handleAuthChange);
+    window.addEventListener('limitzz_auth_change', handleAuthChange);
+    return () => window.removeEventListener('limitzz_auth_change', handleAuthChange);
   }, []);
 
   const login = (newToken: string, newUser: AuthUser) => {
-    localStorage.setItem('rlaas_token', newToken);
-    localStorage.setItem('rlaas_user', JSON.stringify(newUser));
+    localStorage.setItem('limitzz_token', newToken);
+    localStorage.setItem('limitzz_user', JSON.stringify(newUser));
     setToken(newToken);
     setUser(newUser);
   };
@@ -67,8 +67,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // ignore
     } finally {
-      localStorage.removeItem('rlaas_token');
-      localStorage.removeItem('rlaas_user');
+      localStorage.removeItem('limitzz_token');
+      localStorage.removeItem('limitzz_user');
       setToken(null);
       setUser(null);
     }
@@ -77,7 +77,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateUser = (updatedFields: Partial<AuthUser>) => {
     if (!user) return;
     const updated = { ...user, ...updatedFields };
-    localStorage.setItem('rlaas_user', JSON.stringify(updated));
+    localStorage.setItem('limitzz_user', JSON.stringify(updated));
     setUser(updated);
   };
 

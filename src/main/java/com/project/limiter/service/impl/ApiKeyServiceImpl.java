@@ -4,6 +4,7 @@ import com.project.limiter.config.RateLimiterLimitsProperties;
 import com.project.limiter.dto.request.CreateApiKeyRequest;
 import com.project.limiter.dto.response.ApiKeyCreatedResponse;
 import com.project.limiter.dto.response.ApiKeyResponse;
+import com.project.limiter.exception.QuotaExceededException;
 import com.project.limiter.exception.ResourceNotFoundException;
 import com.project.limiter.model.ApiKey;
 import com.project.limiter.model.Customer;
@@ -28,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
@@ -58,13 +60,13 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         int maxActive = limitsProperties.getApiKey().getMaxActivePerCustomer();
         long activeKeyCount = apiKeyRepository.countByCustomerIdAndStatus(customerId, ApiKeyStatus.ACTIVE);
         if (activeKeyCount >= maxActive) {
-            throw new IllegalArgumentException("Maximum active API key limit reached (" + maxActive + ")");
+            throw new QuotaExceededException("Your plan allows " + maxActive + " active API keys. Deactivate or revoke one before creating another.");
         }
 
-        // Format: rlaas_<shortCustomerIdHex><dateHex>_<secretEntropy>
+        // Format: limitzz_<shortCustomerIdHex><dateHex>_<secretEntropy>
         String customerShortHex = customerId.toString().replace("-", "").substring(0, 8);
         String timestampHex = Long.toHexString(Instant.now().getEpochSecond());
-        String publicPrefix = "rlaas_" + customerShortHex + timestampHex;
+        String publicPrefix = "limitzz_" + customerShortHex + timestampHex;
 
         byte[] randomBytes = new byte[20];
         SECURE_RANDOM.nextBytes(randomBytes);
@@ -187,7 +189,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         long currentTotalUsage = apiKey.getUsage() + pendingBuffer;
         if (currentTotalUsage >= lifetimeQuota) {
             log.warn("Free tier quota exceeded: API key '{}' reached lifetime limit of {} requests", apiKey.getPrefix(), lifetimeQuota);
-            throw new IllegalArgumentException("API key lifetime free quota of " + lifetimeQuota + " requests exceeded.");
+            throw new QuotaExceededException("API key lifetime quota of " + lifetimeQuota + " checks used up. Create a new key or contact support.");
         }
 
         // Check daily quota in Redis
@@ -200,7 +202,12 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         }
         if (dailyCount != null && dailyCount > dailyQuota) {
             log.warn("Free tier daily quota exceeded: API key '{}' reached daily limit of {} requests", apiKey.getPrefix(), dailyQuota);
-            throw new IllegalArgumentException("API key daily free quota of " + dailyQuota + " requests exceeded.");
+            long secondsUntilReset = Duration.between(
+                    ZonedDateTime.now(ZoneOffset.UTC),
+                    LocalDate.now(ZoneOffset.UTC).plusDays(1).atStartOfDay(ZoneOffset.UTC)).getSeconds();
+            throw new QuotaExceededException(
+                    "API key daily quota of " + dailyQuota + " checks used up. Resets at 00:00 UTC.",
+                    Math.max(1, secondsUntilReset));
         }
 
         // Buffer usage in Redis memory; periodically flushed to PostgreSQL in bulk by scheduler

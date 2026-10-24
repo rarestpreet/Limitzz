@@ -5,10 +5,10 @@ import { Policy } from '../types/policy';
 const API_BASE = (import.meta.env.VITE_BASE_URL || '').trim();
 
 export function getGuestId(): string {
-  let guestId = localStorage.getItem('rlaas_guest_id');
+  let guestId = localStorage.getItem('limitzz_guest_id');
   if (!guestId) {
     guestId = 'guest_' + Math.random().toString(36).substring(2, 12) + Date.now().toString(36);
-    localStorage.setItem('rlaas_guest_id', guestId);
+    localStorage.setItem('limitzz_guest_id', guestId);
   }
   return guestId;
 }
@@ -72,6 +72,8 @@ export async function testRateLimitDirect(payload: TestRateLimitRequest): Promis
       bucketKey: payload.bucketKey,
     };
   } catch (err: any) {
+    // Plan allowance used up: surface it instead of rendering it as a blocked request
+    if (err?.isQuotaError) throw err;
     const latencyMs = Math.round((performance.now() - start) * 100) / 100;
     return {
       decision: 'DENY',
@@ -99,7 +101,7 @@ export async function trialRateLimitCheck(
   if (auth.token) {
     headers['Authorization'] = `Bearer ${auth.token.trim()}`;
   } else if (!auth.apiKey) {
-    const savedToken = localStorage.getItem('rlaas_token');
+    const savedToken = localStorage.getItem('limitzz_token');
     if (savedToken) {
       headers['Authorization'] = `Bearer ${savedToken}`;
     }
@@ -124,13 +126,19 @@ export async function trialRateLimitCheck(
     // ignore
   }
 
-  console.log('[Trial RateLimit Check Response]:', data);
-
-  // If unauthorized (401 or 403), throw distinct error so caller can display the short-TTL popup
-  if (response.status === 401 || response.status === 403) {
+  // 401: missing/invalid key, shown as the "key required" popup
+  if (response.status === 401) {
     const error: any = new Error(data.message || 'Trial check requires authentication: provide a valid API key or session.');
     error.status = response.status;
     error.isAuthError = true;
+    throw error;
+  }
+
+  // 403: the key's plan quota is used up (Retry-After is set for the daily quota)
+  if (response.status === 403) {
+    const error: any = new Error(data.message || 'This API key has used up its quota.');
+    error.status = response.status;
+    error.isQuotaError = true;
     throw error;
   }
 

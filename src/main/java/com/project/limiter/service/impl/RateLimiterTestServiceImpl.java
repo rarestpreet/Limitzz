@@ -8,6 +8,7 @@ import com.project.limiter.config.SystemDemoDataInitializer;
 import com.project.limiter.dto.request.RateLimitTestRequest;
 import com.project.limiter.dto.response.Decision;
 import com.project.limiter.dto.response.PolicyResponse;
+import com.project.limiter.exception.QuotaExceededException;
 import com.project.limiter.exception.RateLimitExceededException;
 import com.project.limiter.model.Policy;
 import com.project.limiter.model.enums.AlgorithmType;
@@ -60,7 +61,7 @@ public class RateLimiterTestServiceImpl implements RateLimiterTestService {
         Long guestCount = redisTemplate.opsForValue().increment(guestQuotaKey);
         if (guestCount != null && guestCount > guestLifetimeQuota) {
             log.warn("Guest lifetime quota exceeded for {}: count {}", guestQuotaKey, guestCount);
-            throw new IllegalArgumentException("Guest lifetime quota of " + guestLifetimeQuota + " requests for this device reached. Please create a free account to continue testing.");
+            throw new QuotaExceededException("This device has used its " + guestLifetimeQuota + " free demo checks. Create a free account to keep testing.");
         }
 
         // 2. Resolve DB Policy (by policyId, by endpoint, or fallback to default demo policy)

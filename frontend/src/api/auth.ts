@@ -42,9 +42,9 @@ export async function logoutCustomer(): Promise<string> {
       method: 'POST',
     });
   } finally {
-    localStorage.removeItem('rlaas_token');
-    localStorage.removeItem('rlaas_user');
-    window.dispatchEvent(new Event('rlaas_auth_change'));
+    localStorage.removeItem('limitzz_token');
+    localStorage.removeItem('limitzz_user');
+    window.dispatchEvent(new Event('limitzz_auth_change'));
   }
 }
 
