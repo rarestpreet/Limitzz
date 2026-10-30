@@ -8,12 +8,14 @@ import com.project.limiter.security.CustomerUserDetails;
 import com.project.limiter.service.TrialRateLimitService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+@Slf4j
 @RestController
 @RequestMapping("/v1/trial")
 @RequiredArgsConstructor
@@ -29,6 +31,11 @@ public class TrialRateLimitController {
 
         Customer customer = (principal != null) ? principal.getCustomer() : null;
         TrialRateLimitDecision decision = trialRateLimitService.checkTrialRateLimit(customer, rawApiKey, request);
+
+        log.info("Trial rate limit check on endpoint '{}' (policyId='{}', userId='{}', clientIp='{}', customerId='{}') -> allowed={}, remaining={}/{}",
+                request.getEndpoint(), request.getPolicyId(), request.getUserId(), request.getClientIp(),
+                customer != null ? customer.getId() : "anonymous",
+                decision.isAllowed(), decision.getRemaining(), decision.getLimit());
 
         HttpHeaders headers = new HttpHeaders();
         if (decision.getLimit() != null) {

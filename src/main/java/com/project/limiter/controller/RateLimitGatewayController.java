@@ -7,11 +7,13 @@ import com.project.limiter.exception.BadCredentialsException;
 import com.project.limiter.service.RateLimitGatewayService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+@Slf4j
 @RestController
 @RequestMapping("/v1")
 @RequiredArgsConstructor
@@ -29,6 +31,10 @@ public class RateLimitGatewayController {
         }
 
         RateLimitGatewayDecision decision = rateLimitGatewayService.checkRateLimit(rawApiKey.trim(), request);
+
+        log.info("Rate limit check on endpoint '{}' (userId='{}', clientIp='{}', projectId='{}') -> allowed={}, remaining={}/{}",
+                request.getEndpoint(), request.getUserId(), request.getClientIp(), request.getProjectId(),
+                decision.isAllowed(), decision.getRemaining(), decision.getLimit());
 
         HttpHeaders headers = new HttpHeaders();
         if (decision.getLimit() != null) {
