@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://limitzz.onthewifi.com/sitemap.xml

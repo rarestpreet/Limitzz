@@ -1,0 +1,150 @@
+services:
+  # =========================================================================
+  # Cloud Readiness Probe: Checks connectivity to cloud Postgres & Redis
+  # =========================================================================
+  cloud-healthcheck:
+    image: postgres:16-alpine
+    container_name: limitzz-cloud-healthcheck
+    restart: "no"
+    env_file:
+      - .env
+    environment:
+      DB_URL: ${DB_URL}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_URL: ${REDIS_URL}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command: >
+      sh -c '
+        echo "========================================================="
+        echo "🔍 Checking Cloud PostgreSQL & Redis Connectivity..."
+        echo "========================================================="
+
+        apk update > /dev/null 2>&1 && apk add --no-cache redis > /dev/null 2>&1
+
+        # 1. Resolve PostgreSQL host and port
+        PG_HOST=""
+        PG_PORT="5432"
+
+        if [ -n "$$DB_URL" ]; then
+          STRIPPED=$${DB_URL#*://}
+          HOST_PORT=$${STRIPPED%%/*}
+          case "$$HOST_PORT" in
+            *:*)
+              PG_HOST=$${HOST_PORT%%:*}
+              PG_PORT=$${HOST_PORT##*:}
+              ;;
+            *)
+              PG_HOST=$$HOST_PORT
+              PG_PORT="5432"
+              ;;
+          esac
+        fi
+
+        if [ -z "$$PG_HOST" ]; then
+          PG_HOST=$${DB_HOST:-localhost}
+          PG_PORT=$${DB_PORT:-5432}
+        fi
+
+        echo "Testing connection to PostgreSQL at host $$PG_HOST, port $$PG_PORT..."
+        until PGPASSWORD="$$DB_PASSWORD" pg_isready -h "$$PG_HOST" -p "$$PG_PORT" -t 5 > /dev/null 2>&1; do
+          echo "⏳ Waiting for PostgreSQL (host: $$PG_HOST, port: $$PG_PORT) to accept connections..."
+          sleep 3
+        done
+        echo "✅ PostgreSQL (host: $$PG_HOST, port: $$PG_PORT) is reachable and ready!"
+
+        # 2. Resolve Redis host and port
+        R_HOST=""
+        R_PORT="6379"
+        R_PASS=""
+
+        if [ -n "$$REDIS_URL" ]; then
+          CLEAN_URL=$${REDIS_URL#*://}
+          if echo "$$CLEAN_URL" | grep -q "@"; then
+            R_AUTH=$${CLEAN_URL%%@*}
+            R_HP=$${CLEAN_URL#*@}
+            R_PASS=$${R_AUTH#*:}
+          else
+            R_HP=$$CLEAN_URL
+          fi
+          case "$$R_HP" in
+            *:*)
+              R_HOST=$${R_HP%%:*}
+              R_PORT=$${R_HP##*:}
+              ;;
+            *)
+              R_HOST=$$R_HP
+              ;;
+          esac
+        fi
+
+        if [ -z "$$R_HOST" ]; then
+          R_HOST=$${REDIS_HOST:-localhost}
+          R_PORT=$${REDIS_PORT:-6379}
+          R_PASS=$$REDIS_PASSWORD
+        fi
+
+        echo "Testing connection to Redis at host $$R_HOST, port $$R_PORT..."
+        if [ -n "$$R_PASS" ]; then
+          until redis-cli -h "$$R_HOST" -p "$$R_PORT" -a "$$R_PASS" ping 2>/dev/null | grep -q PONG; do
+            echo "⏳ Waiting for Redis (host: $$R_HOST, port: $$R_PORT) to respond..."
+            sleep 3
+          done
+        else
+          until redis-cli -h "$$R_HOST" -p "$$R_PORT" ping 2>/dev/null | grep -q PONG; do
+            echo "⏳ Waiting for Redis (host: $$R_HOST, port: $$R_PORT) to respond..."
+            sleep 3
+          done
+        fi
+        echo "✅ Redis (host: $$R_HOST, port: $$R_PORT) is reachable and healthy!"
+        echo "🚀 Dependencies verified. Launching Spring Boot backend..."
+      '
+    networks:
+      - limitzz-cloud-network
+
+  # =========================================================================
+  # Limitzz Backend Application Service (Connects to Cloud DB & Redis)
+  # =========================================================================
+  backend:
+    image: ${IMAGE_NAME:-ghcr.io/rarestpreet/limitzz}:${IMAGE_TAG:-latest}
+    container_name: limitzz-backend
+    restart: unless-stopped
+    ports:
+      - "${SERVER_PORT:-8081}:${SERVER_PORT:-8081}"
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    env_file:
+      - .env
+    environment:
+      DB_URL: ${DB_URL}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_URL: ${REDIS_URL}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      SERVER_PORT: ${SERVER_PORT:-8081}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-none}
+      SPRING_JPA_SHOW_SQL: ${SPRING_JPA_SHOW_SQL:-false}
+    depends_on:
+      cloud-healthcheck:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - limitzz-cloud-network
+
+# =============================================================================
+# Bridge Network for Backend Container
+# =============================================================================
+networks:
+  limitzz-cloud-network:
+    name: limitzz-cloud-network
+    driver: bridge
