@@ -237,8 +237,8 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
                 <label className="field-label">Per (ms)</label>
                 <input
                   type="number"
-                  min="10"
-                  step="100"
+                  min="1"
+                  step="any"
                   required
                   value={refillIntervalMs}
                   onChange={e => setRefillIntervalMs(Number(e.target.value))}
@@ -249,8 +249,8 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
                 <label className="field-label">Idle expiry (ms)</label>
                 <input
                   type="number"
-                  min="1000"
-                  step="1000"
+                  min="1"
+                  step="any"
                   required
                   value={ttlMs}
                   onChange={e => setTtlMs(Number(e.target.value))}
@@ -275,8 +275,8 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
                 <label className="field-label">Window (ms)</label>
                 <input
                   type="number"
-                  min="100"
-                  step="1000"
+                  min="1"
+                  step="any"
                   required
                   value={windowMs}
                   onChange={e => setWindowMs(Number(e.target.value))}

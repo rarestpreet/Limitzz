@@ -198,8 +198,8 @@ export const PolicyBuilderModal: React.FC<PolicyBuilderModalProps> = ({
                 <label className="field-label">Per (ms)</label>
                 <input
                   type="number"
-                  step="100"
-                  min="100"
+                  step="any"
+                  min="1"
                   value={refillIntervalMs}
                   onChange={e => setRefillIntervalMs(parseInt(e.target.value) || 1000)}
                   className="field font-mono"
@@ -209,8 +209,8 @@ export const PolicyBuilderModal: React.FC<PolicyBuilderModalProps> = ({
                 <label className="field-label">Idle expiry (ms)</label>
                 <input
                   type="number"
-                  step="1000"
-                  min="1000"
+                  step="any"
+                  min="1"
                   value={ttlMs}
                   onChange={e => setTtlMs(parseInt(e.target.value) || 60000)}
                   className="field font-mono"
@@ -233,8 +233,8 @@ export const PolicyBuilderModal: React.FC<PolicyBuilderModalProps> = ({
                 <label className="field-label">Window (ms)</label>
                 <input
                   type="number"
-                  step="1000"
-                  min="1000"
+                  step="any"
+                  min="1"
                   value={windowMs}
                   onChange={e => setWindowMs(parseInt(e.target.value) || 60000)}
                   className="field font-mono"
