@@ -37,7 +37,7 @@ public class RedisConfig {
     public LettuceClientConfigurationBuilderCustomizer lettuceCustomizer() {
         return clientConfigurationBuilder -> {
             SocketOptions socketOptions = SocketOptions.builder()
-                    .connectTimeout(Duration.ofMillis(200))
+                    .connectTimeout(Duration.ofSeconds(5))
                     .build();
 
             ClientOptions clientOptions = ClientOptions.builder()
@@ -47,7 +47,7 @@ public class RedisConfig {
                     .build();
 
             clientConfigurationBuilder
-                    .commandTimeout(Duration.ofMillis(250))
+                    .commandTimeout(Duration.ofSeconds(5))
                     .clientOptions(clientOptions);
         };
     }

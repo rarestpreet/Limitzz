@@ -42,5 +42,7 @@ target/
 ### VS Code ###
 .vscode/
 
-### Stitch Design Documents ###
-docs/
+### Stitch Design Documents & Drafts ###
+docs/*
+!docs/assets/
+!docs/*.mermaid

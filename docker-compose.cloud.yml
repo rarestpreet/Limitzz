@@ -19,7 +19,7 @@ services:
     command: >
       sh -c '
         echo "========================================================="
-        echo "🔍 Checking Cloud PostgreSQL & Redis Connectivity..."
+        echo "[INFO] Checking Cloud PostgreSQL & Redis Connectivity..."
         echo "========================================================="
 
         apk update > /dev/null 2>&1 && apk add --no-cache redis > /dev/null 2>&1
@@ -50,10 +50,10 @@ services:
 
         echo "Testing connection to PostgreSQL at host $$PG_HOST, port $$PG_PORT..."
         until PGPASSWORD="$$DB_PASSWORD" pg_isready -h "$$PG_HOST" -p "$$PG_PORT" -t 5 > /dev/null 2>&1; do
-          echo "⏳ Waiting for PostgreSQL (host: $$PG_HOST, port: $$PG_PORT) to accept connections..."
+          echo "[WAIT] Waiting for PostgreSQL (host: $$PG_HOST, port: $$PG_PORT) to accept connections..."
           sleep 3
         done
-        echo "✅ PostgreSQL (host: $$PG_HOST, port: $$PG_PORT) is reachable and ready!"
+        echo "[OK] PostgreSQL (host: $$PG_HOST, port: $$PG_PORT) is reachable and ready."
 
         # 2. Resolve Redis host and port
         R_HOST=""
@@ -89,17 +89,17 @@ services:
         echo "Testing connection to Redis at host $$R_HOST, port $$R_PORT..."
         if [ -n "$$R_PASS" ]; then
           until redis-cli -h "$$R_HOST" -p "$$R_PORT" -a "$$R_PASS" ping 2>/dev/null | grep -q PONG; do
-            echo "⏳ Waiting for Redis (host: $$R_HOST, port: $$R_PORT) to respond..."
+            echo "[WAIT] Waiting for Redis (host: $$R_HOST, port: $$R_PORT) to respond..."
             sleep 3
           done
         else
           until redis-cli -h "$$R_HOST" -p "$$R_PORT" ping 2>/dev/null | grep -q PONG; do
-            echo "⏳ Waiting for Redis (host: $$R_HOST, port: $$R_PORT) to respond..."
+            echo "[WAIT] Waiting for Redis (host: $$R_HOST, port: $$R_PORT) to respond..."
             sleep 3
           done
         fi
-        echo "✅ Redis (host: $$R_HOST, port: $$R_PORT) is reachable and healthy!"
-        echo "🚀 Dependencies verified. Launching Spring Boot backend..."
+        echo "[OK] Redis (host: $$R_HOST, port: $$R_PORT) is reachable and healthy."
+        echo "[INFO] Dependencies verified. Launching Spring Boot backend..."
       '
     networks:
       - limitzz-cloud-network

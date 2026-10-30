@@ -96,55 +96,79 @@ jobs:
             echo "${{ secrets.ENV_FILE }}" > .env.cloud
             chmod 600 .env.cloud
 
-            # If local fallback secret is configured, populate .env.local
             if [ -n "${{ secrets.ENV_LOCAL_FILE }}" ]; then
               echo "${{ secrets.ENV_LOCAL_FILE }}" > .env.local
               chmod 600 .env.local
             fi
 
-            # Set active .env for cloud deployment
-            cp .env.cloud .env
-
-            # 2. Authenticate Docker with GHCR and pull release image
+            # 2. Authenticate Docker with GHCR and pull latest release image
             echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u rarestpreet --password-stdin
 
             IMAGE_TAG="${{ needs.build-and-push.outputs.image_tag }}"
             export IMAGE_TAG="${IMAGE_TAG:-latest}"
             export IMAGE_NAME="ghcr.io/rarestpreet/limitzz"
 
-            echo "Pulling image ${IMAGE_NAME}:${IMAGE_TAG}..."
+            echo "Pulling latest image ${IMAGE_NAME}:${IMAGE_TAG}..."
             docker pull "${IMAGE_NAME}:${IMAGE_TAG}"
 
-            # 3. Attempt deployment using docker-compose.cloud.yml
-            echo "Starting cloud deployment stack..."
+            # 3. Health check Cloud PostgreSQL & Redis first BEFORE starting backend
+            echo "Pre-checking Cloud PostgreSQL & Redis reachability..."
+            cp .env.cloud .env
+
+            CLOUD_REACHABLE=false
+            if docker compose -f docker-compose.cloud.yml run --rm cloud-healthcheck; then
+              echo "[OK] Cloud PostgreSQL & Redis are online and reachable."
+              CLOUD_REACHABLE=true
+            else
+              echo "[ERROR] Cloud PostgreSQL or Redis pre-check failed."
+            fi
+
             DEPLOYED_SUCCESSFULLY=false
 
-            if docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d; then
-              echo "Awaiting Spring Boot healthcheck for Cloud stack..."
-              ATTEMPTS=0
-              MAX_ATTEMPTS=3
+            # 4. If cloud dependencies are reachable, start Cloud Docker Compose
+            if [ "$CLOUD_REACHABLE" = true ]; then
+              echo "Starting Spring Boot on cloud stack..."
+              docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d backend
+
               SERVER_PORT=$(grep -E '^SERVER_PORT=' .env.cloud | cut -d '=' -f2- || echo "8081")
               SERVER_PORT=${SERVER_PORT:-8081}
 
+              echo "Awaiting Spring Boot initialization on port ${SERVER_PORT}..."
+              # Monitor startup: loop up to 60 seconds (12 iterations x 5s)
+              ATTEMPTS=0
+              MAX_ATTEMPTS=12
+
               while [ $ATTEMPTS -lt $MAX_ATTEMPTS ]; do
-                if curl -sf "http://localhost:${SERVER_PORT}/actuator/health" > /dev/null 2>&1; then
-                  echo "✅ Spring Boot with Cloud DB & Redis is healthy!"
+                ATTEMPTS=$((ATTEMPTS+1))
+                sleep 5
+
+                # Check if Tomcat started from container logs
+                if docker logs --tail 30 limitzz-backend 2>&1 | grep -q -E "Tomcat started on port|Started LimitzzApplication"; then
+                  echo "Tomcat startup detected in logs. Querying actuator health..."
+                fi
+
+                # Fetch health check status
+                HEALTH_BODY=$(curl -s --connect-timeout 2 "http://localhost:${SERVER_PORT}/actuator/health" 2>/dev/null || true)
+
+                if echo "$HEALTH_BODY" | grep -q '"status":"UP"'; then
+                  echo "[OK] Spring Boot backend is UP and HEALTHY on port ${SERVER_PORT}."
                   DEPLOYED_SUCCESSFULLY=true
                   break
+                elif echo "$HEALTH_BODY" | grep -q '"status":"DOWN"'; then
+                  echo "[WARN] Backend reported status DOWN: $HEALTH_BODY"
+                else
+                  echo "[WAIT] Waiting for backend to bind and respond... (${ATTEMPTS}/${MAX_ATTEMPTS})"
                 fi
-                ATTEMPTS=$((ATTEMPTS+1))
-                echo "⏳ Waiting for backend on port ${SERVER_PORT}... (attempt ${ATTEMPTS}/${MAX_ATTEMPTS})"
-                sleep 5
               done
             fi
 
-            # 4. Rollback to EC2-hosted Postgres & Redis if Cloud Stack failed
+            # 5. Fallback to EC2-hosted Postgres & Redis if Cloud Stack failed
             if [ "$DEPLOYED_SUCCESSFULLY" = false ]; then
-              echo "⚠️ Cloud deployment failed or healthcheck timed out!"
-              echo "Showing logs from failed cloud backend..."
-              docker logs --tail 50 limitzz-backend || true
+              echo "[WARN] Cloud stack unavailable or unhealthy. Initiating EC2 fallback..."
+              echo "Cloud container logs (tail 50):"
+              docker logs --tail 50 limitzz-backend 2>&1 || true
 
-              echo "🔄 Reverting back to EC2-hosted Postgres & Redis (docker-compose.prod.yml)..."
+              # Stop cloud backend
               docker compose -f docker-compose.cloud.yml down --remove-orphans || true
 
               if [ -f .env.local ]; then
@@ -155,29 +179,40 @@ jobs:
                 export DB_PASSWORD=$(grep -E '^DB_PASSWORD=' .env | cut -d '=' -f2-)
               fi
 
-              docker compose -f docker-compose.prod.yml up -d
+              # Check if EC2 postgres and redis containers are already running
+              POSTGRES_RUNNING=$(docker ps --filter "name=limitzz-postgres" --filter "status=running" -q)
+              REDIS_RUNNING=$(docker ps --filter "name=limitzz-redis" --filter "status=running" -q)
+
+              if [ -n "$POSTGRES_RUNNING" ] && [ -n "$REDIS_RUNNING" ]; then
+                echo "[INFO] EC2 limitzz-postgres and limitzz-redis are already running. Deploying/restarting backend only..."
+                docker compose -f docker-compose.prod.yml up -d --no-deps backend
+              else
+                echo "[INFO] Starting full EC2 stack (postgres, redis, backend)..."
+                docker compose -f docker-compose.prod.yml up -d
+              fi
 
               echo "Checking local EC2 stack health..."
               FALLBACK_ATTEMPTS=0
-              until curl -sf "http://localhost:8081/actuator/health" > /dev/null 2>&1; do
+              MAX_FALLBACK=15
+              until curl -sf --connect-timeout 2 "http://localhost:8081/actuator/health" | grep -q '"status":"UP"'; do
                 FALLBACK_ATTEMPTS=$((FALLBACK_ATTEMPTS+1))
-                if [ $FALLBACK_ATTEMPTS -ge 15 ]; then
-                  echo "❌ Rollback to local EC2 stack also failed!"
+                if [ $FALLBACK_ATTEMPTS -ge $MAX_FALLBACK ]; then
+                  echo "[ERROR] Rollback to local EC2 stack also failed."
                   docker logs --tail 50 limitzz-backend || true
                   rm -f .env .env.cloud .env.local
                   exit 1
                 fi
-                echo "⏳ Waiting for local fallback backend... (${FALLBACK_ATTEMPTS}/15)"
-                sleep 3
+                echo "[WAIT] Waiting for local fallback backend to be UP... (${FALLBACK_ATTEMPTS}/${MAX_FALLBACK})"
+                sleep 4
               done
-              echo "✅ Fallback to EC2-hosted Postgres & Redis successfully restored!"
+              echo "[OK] Fallback to local EC2 stack successfully established."
             fi
 
-            # 5. Secure Cleanup: Remove all sensitive env files from disk
+            # 6. Secure Cleanup: Remove all sensitive env files from disk
             echo "Removing sensitive .env files..."
             rm -f .env .env.cloud .env.local
 
-            # 6. Cleanup obsolete images, stopped containers, build cache, and networks
+            # 7. Cleanup obsolete images, stopped containers, build cache, and networks
             echo "Removing superseded limitzz images..."
             docker images ghcr.io/rarestpreet/limitzz --format "{{.Tag}}" | \
               grep -v -E "^(${IMAGE_TAG}|latest)$" | \
@@ -186,11 +221,11 @@ jobs:
             echo "Pruning dangling images..."
             docker image prune -f
 
-            echo "Pruning stopped/completed containers..."
+            echo "Pruning stopped/completed containers (including one-off healthcheck containers)..."
             docker container prune -f
 
             echo "Pruning unused networks and builder cache..."
             docker network prune -f
             docker builder prune -f
 
-            echo "🎉 Pipeline finished successfully!"
+            echo "[SUCCESS] Pipeline execution completed successfully."
