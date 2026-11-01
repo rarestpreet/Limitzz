@@ -42,6 +42,9 @@ public class ApiKey extends BaseModel {
     @Column(name = "expires_at")
     private Instant expiresAt;
 
+    @Column(name = "allowed_ips", length = 500)
+    private String allowedIps;
+
     @Column(name = "last_used_at")
     private Instant lastUsedAt;
 }

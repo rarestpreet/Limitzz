@@ -20,4 +20,7 @@ public class CreateApiKeyRequest {
     private String name;
 
     private Instant expiresAt;
+
+    @Size(max = 500, message = "Allowed IPs string must not exceed 500 characters")
+    private String allowedIps;
 }

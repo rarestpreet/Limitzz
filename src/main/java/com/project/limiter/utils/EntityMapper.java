@@ -9,6 +9,8 @@ import com.project.limiter.model.Customer;
 import com.project.limiter.model.Policy;
 import com.project.limiter.model.Project;
 
+import java.time.Instant;
+
 public final class EntityMapper {
 
     public static CustomerResponse toCustomerResponse(Customer customer) {
@@ -48,6 +50,7 @@ public final class EntityMapper {
         if (apiKey == null) {
             return null;
         }
+        boolean isExpired = apiKey.getExpiresAt() != null && apiKey.getExpiresAt().isBefore(Instant.now());
         return ApiKeyResponse.builder()
                 .id(apiKey.getId())
                 .name(apiKey.getName())
@@ -55,6 +58,8 @@ public final class EntityMapper {
                 .usage(apiKey.getUsage())
                 .status(apiKey.getStatus())
                 .expiresAt(apiKey.getExpiresAt())
+                .isExpired(isExpired)
+                .allowedIps(apiKey.getAllowedIps())
                 .createdAt(apiKey.getCreatedAt())
                 .updatedAt(apiKey.getUpdatedAt())
                 .build();

@@ -84,12 +84,21 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
 
         // If no policy found, fallback to system demo policy
         if (dbPolicy == null && SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID != null) {
-            dbPolicy = policyRepository.findById(SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID).orElse(null);
+            dbPolicy = policyCacheService.getById(SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID).orElse(null);
+            if (dbPolicy == null) {
+                dbPolicy = policyRepository.findById(SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID).orElse(null);
+                if (dbPolicy != null) {
+                    policyCacheService.put(dbPolicy);
+                }
+            }
         }
 
         if (dbPolicy == null && SystemDemoDataInitializer.DEMO_PROJECT_ID != null) {
             dbPolicy = policyRepository.findByProjectId(SystemDemoDataInitializer.DEMO_PROJECT_ID)
                     .stream().findFirst().orElse(null);
+            if (dbPolicy != null) {
+                policyCacheService.put(dbPolicy);
+            }
         }
 
         if (dbPolicy == null) {

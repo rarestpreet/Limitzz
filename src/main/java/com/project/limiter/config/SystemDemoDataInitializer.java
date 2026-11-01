@@ -9,6 +9,7 @@ import com.project.limiter.model.enums.FailMode;
 import com.project.limiter.model.enums.PolicyStatus;
 import com.project.limiter.model.enums.ProjectStatus;
 import com.project.limiter.model.strategy.CompositeKeyStrategy;
+import com.project.limiter.cache.PolicyCacheService;
 import com.project.limiter.repository.CustomerRepository;
 import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.repository.ProjectRepository;
@@ -37,6 +38,7 @@ public class SystemDemoDataInitializer implements CommandLineRunner {
     private final CustomerRepository customerRepository;
     private final ProjectRepository projectRepository;
     private final PolicyRepository policyRepository;
+    private final PolicyCacheService policyCacheService;
 
     @Override
     @Transactional
@@ -95,6 +97,7 @@ public class SystemDemoDataInitializer implements CommandLineRunner {
                     .build();
             tokenBucketPolicy = policyRepository.save(tokenBucketPolicy);
             DEMO_TOKEN_BUCKET_POLICY_ID = tokenBucketPolicy.getId();
+            policyCacheService.put(tokenBucketPolicy);
 
             // 2. Seed Demo Anchored Window Policy
             AnchoredWindowConfig anchoredWindowConfig = AnchoredWindowConfig.builder()
@@ -118,11 +121,13 @@ public class SystemDemoDataInitializer implements CommandLineRunner {
                     .build();
             anchoredWindowPolicy = policyRepository.save(anchoredWindowPolicy);
             DEMO_ANCHORED_WINDOW_POLICY_ID = anchoredWindowPolicy.getId();
+            policyCacheService.put(anchoredWindowPolicy);
 
-            log.info("Successfully seeded demo policies: Token Bucket ({}) and Anchored Window ({}).",
+            log.info("Successfully seeded and cached demo policies: Token Bucket ({}) and Anchored Window ({}).",
                     DEMO_TOKEN_BUCKET_POLICY_ID, DEMO_ANCHORED_WINDOW_POLICY_ID);
         } else {
             for (Policy policy : existingPolicies) {
+                policyCacheService.put(policy);
                 if (policy.getAlgorithmType() == AlgorithmType.TOKEN_BUCKET && DEMO_TOKEN_BUCKET_POLICY_ID == null) {
                     DEMO_TOKEN_BUCKET_POLICY_ID = policy.getId();
                 } else if (policy.getAlgorithmType() == AlgorithmType.ANCHORED_WINDOW && DEMO_ANCHORED_WINDOW_POLICY_ID == null) {
@@ -132,8 +137,8 @@ public class SystemDemoDataInitializer implements CommandLineRunner {
             if (DEMO_TOKEN_BUCKET_POLICY_ID == null && !existingPolicies.isEmpty()) {
                 DEMO_TOKEN_BUCKET_POLICY_ID = existingPolicies.get(0).getId();
             }
-            log.info("System demo policies already exist for project '{}'. Token Bucket: {}, Anchored Window: {}",
-                    DEMO_PROJECT_NAME, DEMO_TOKEN_BUCKET_POLICY_ID, DEMO_ANCHORED_WINDOW_POLICY_ID);
+            log.info("System demo policies already exist for project '{}'. Pre-warmed cache with {} policies. Token Bucket: {}, Anchored Window: {}",
+                    DEMO_PROJECT_NAME, existingPolicies.size(), DEMO_TOKEN_BUCKET_POLICY_ID, DEMO_ANCHORED_WINDOW_POLICY_ID);
         }
     }
 }

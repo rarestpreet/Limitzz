@@ -22,8 +22,10 @@ import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.service.ApiKeyService;
 import com.project.limiter.service.RateLimitGatewayService;
 import com.project.limiter.service.ServiceHealthRegistry;
+import com.project.limiter.utils.IpAddressMatcherUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +53,17 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
         if (apiKey == null) {
             log.warn("Invalid, expired, or inactive API key provided for rate limit check");
             throw new BadCredentialsException("Invalid, expired, or inactive API key");
+        }
+
+        // 1b. Enforce Granular IP Whitelist Restrictions (CIDR / IP filtering)
+        if (apiKey.getAllowedIps() != null && !apiKey.getAllowedIps().isBlank()) {
+            String clientIp = request.getClientIp();
+            if (!IpAddressMatcherUtil.matches(clientIp, apiKey.getAllowedIps())) {
+                log.warn("Access Denied: Client IP '{}' is not authorized by API key '{}' IP whitelist ({})",
+                        clientIp, apiKey.getPrefix(), apiKey.getAllowedIps());
+                throw new AccessDeniedException(
+                        "Client IP " + (clientIp != null ? clientIp : "unknown") + " is not authorized for this API key");
+            }
         }
 
         // 2. Resolve Policy

@@ -1,14 +1,18 @@
 package com.project.limiter.service.impl;
 
+import com.project.limiter.cache.PolicyCacheService;
 import com.project.limiter.dto.request.CreateProjectRequest;
 import com.project.limiter.dto.request.UpdateProjectRequest;
 import com.project.limiter.dto.response.ProjectResponse;
 import com.project.limiter.exception.DuplicateResourceException;
 import com.project.limiter.exception.ResourceNotFoundException;
 import com.project.limiter.model.Customer;
+import com.project.limiter.model.Policy;
 import com.project.limiter.model.Project;
+import com.project.limiter.model.enums.PolicyStatus;
 import com.project.limiter.model.enums.ProjectStatus;
 import com.project.limiter.repository.CustomerRepository;
+import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.repository.ProjectRepository;
 import com.project.limiter.service.ProjectService;
 import com.project.limiter.utils.EntityMapper;
@@ -28,6 +32,8 @@ public class ProjectServiceImpl implements ProjectService {
 
     private final ProjectRepository projectRepository;
     private final CustomerRepository customerRepository;
+    private final PolicyRepository policyRepository;
+    private final PolicyCacheService policyCacheService;
 
     @Override
     @Transactional
@@ -92,10 +98,16 @@ public class ProjectServiceImpl implements ProjectService {
                     "A project named '" + request.getName() + "' already exists for your account");
         }
 
+        ProjectStatus previousStatus = project.getStatus();
         project.setName(request.getName());
         project.setStatus(request.getStatus());
         project.markUpdatedAt();
         Project saved = projectRepository.save(project);
+
+        if (previousStatus != request.getStatus()) {
+            cascadeProjectStatus(projectId, request.getStatus());
+        }
+
         return EntityMapper.toProjectResponse(saved);
     }
 
@@ -111,5 +123,27 @@ public class ProjectServiceImpl implements ProjectService {
         project.setStatus(ProjectStatus.TERMINATED);
         project.markUpdatedAt();
         projectRepository.save(project);
+
+        cascadeProjectStatus(projectId, ProjectStatus.TERMINATED);
+    }
+
+    private void cascadeProjectStatus(UUID projectId, ProjectStatus projectStatus) {
+        List<Policy> policies = policyRepository.findByProjectId(projectId);
+        if (policies.isEmpty()) {
+            return;
+        }
+
+        for (Policy policy : policies) {
+            policyCacheService.evict(policy);
+            if (projectStatus == ProjectStatus.INACTIVE && policy.getStatus() == PolicyStatus.ACTIVE) {
+                policy.setStatus(PolicyStatus.INACTIVE);
+                policy.markUpdatedAt();
+            } else if (projectStatus == ProjectStatus.TERMINATED && policy.getStatus() != PolicyStatus.TERMINATED) {
+                policy.setStatus(PolicyStatus.TERMINATED);
+                policy.markUpdatedAt();
+            }
+        }
+        policyRepository.saveAll(policies);
+        log.info("Cascaded project status {} to {} policies for projectId: {}", projectStatus, policies.size(), projectId);
     }
 }

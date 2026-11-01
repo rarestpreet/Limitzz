@@ -15,6 +15,7 @@ import com.project.limiter.model.enums.AlgorithmType;
 import com.project.limiter.model.enums.FailMode;
 import com.project.limiter.model.enums.ServiceName;
 import com.project.limiter.model.strategy.RateLimitContext;
+import com.project.limiter.cache.PolicyCacheService;
 import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.service.RateLimiterTestService;
 import com.project.limiter.service.ServiceHealthRegistry;
@@ -37,18 +38,26 @@ public class RateLimiterTestServiceImpl implements RateLimiterTestService {
     private final AnchoredWindowAlgorithm anchoredWindowAlgorithm;
     private final ServiceHealthRegistry serviceHealthRegistry;
     private final PolicyRepository policyRepository;
+    private final PolicyCacheService policyCacheService;
     private final RedisTemplate<String, Object> redisTemplate;
     private final RateLimiterLimitsProperties limitsProperties;
 
+    private volatile List<PolicyResponse> cachedDemoPolicies = null;
+
     @Override
     public List<PolicyResponse> getDemoPolicies() {
+        if (cachedDemoPolicies != null && !cachedDemoPolicies.isEmpty()) {
+            return cachedDemoPolicies;
+        }
         if (SystemDemoDataInitializer.DEMO_PROJECT_ID == null) {
             return Collections.emptyList();
         }
-        return policyRepository.findByProjectId(SystemDemoDataInitializer.DEMO_PROJECT_ID)
+        List<PolicyResponse> policies = policyRepository.findByProjectId(SystemDemoDataInitializer.DEMO_PROJECT_ID)
                 .stream()
                 .map(EntityMapper::toPolicyResponse)
                 .collect(Collectors.toList());
+        cachedDemoPolicies = policies;
+        return policies;
     }
 
     @Override
@@ -64,21 +73,42 @@ public class RateLimiterTestServiceImpl implements RateLimiterTestService {
             throw new QuotaExceededException("This device has used its " + guestLifetimeQuota + " free demo checks. Create a free account to keep testing.");
         }
 
-        // 2. Resolve DB Policy (by policyId, by endpoint, or fallback to default demo policy)
+        // 2. Resolve DB Policy (using in-memory policy cache first, fallback to DB)
         Policy dbPolicy = null;
         if (request.getPolicyId() != null) {
-            dbPolicy = policyRepository.findById(request.getPolicyId()).orElse(null);
+            dbPolicy = policyCacheService.getById(request.getPolicyId()).orElse(null);
+            if (dbPolicy == null) {
+                dbPolicy = policyRepository.findById(request.getPolicyId()).orElse(null);
+                if (dbPolicy != null) {
+                    policyCacheService.put(dbPolicy);
+                }
+            }
         } else if (request.getEndpoint() != null && !request.getEndpoint().isBlank() && SystemDemoDataInitializer.DEMO_PROJECT_ID != null) {
-            dbPolicy = policyRepository.findByProjectIdAndEndpoint(SystemDemoDataInitializer.DEMO_PROJECT_ID, request.getEndpoint().trim()).orElse(null);
+            dbPolicy = policyCacheService.getByProjectAndEndpoint(SystemDemoDataInitializer.DEMO_PROJECT_ID, request.getEndpoint().trim()).orElse(null);
+            if (dbPolicy == null) {
+                dbPolicy = policyRepository.findByProjectIdAndEndpoint(SystemDemoDataInitializer.DEMO_PROJECT_ID, request.getEndpoint().trim()).orElse(null);
+                if (dbPolicy != null) {
+                    policyCacheService.put(dbPolicy);
+                }
+            }
         }
 
         if (dbPolicy == null && SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID != null) {
-            dbPolicy = policyRepository.findById(SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID).orElse(null);
+            dbPolicy = policyCacheService.getById(SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID).orElse(null);
+            if (dbPolicy == null) {
+                dbPolicy = policyRepository.findById(SystemDemoDataInitializer.DEMO_TOKEN_BUCKET_POLICY_ID).orElse(null);
+                if (dbPolicy != null) {
+                    policyCacheService.put(dbPolicy);
+                }
+            }
         }
 
         if (dbPolicy == null && SystemDemoDataInitializer.DEMO_PROJECT_ID != null) {
             dbPolicy = policyRepository.findByProjectId(SystemDemoDataInitializer.DEMO_PROJECT_ID)
                     .stream().findFirst().orElse(null);
+            if (dbPolicy != null) {
+                policyCacheService.put(dbPolicy);
+            }
         }
 
         if (dbPolicy == null) {

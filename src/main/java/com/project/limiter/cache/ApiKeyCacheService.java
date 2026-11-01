@@ -9,7 +9,13 @@ public interface ApiKeyCacheService {
 
     Optional<ApiKey> getByPrefix(String prefix);
 
+    Optional<ApiKey> getById(UUID apiKeyId);
+
     void put(ApiKey apiKey);
+
+    void putNegative(String prefix);
+
+    boolean isNegative(String prefix);
 
     void evictByPrefix(String prefix);
 

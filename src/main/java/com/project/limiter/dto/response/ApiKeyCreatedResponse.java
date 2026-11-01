@@ -19,4 +19,5 @@ public class ApiKeyCreatedResponse {
     private String rawKey;
     private String prefix;
     private Instant expiresAt;
+    private String allowedIps;
 }

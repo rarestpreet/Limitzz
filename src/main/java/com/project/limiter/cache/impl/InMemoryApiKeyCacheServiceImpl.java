@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class InMemoryApiKeyCacheServiceImpl implements ApiKeyCacheService {
 
     private static final Duration DEFAULT_TTL = Duration.ofMinutes(5);
+    private static final Duration NEGATIVE_TTL = Duration.ofMinutes(1);
 
     private record CacheEntry(ApiKey apiKey, Instant expiresAt) {
         boolean isExpired() {
@@ -34,6 +35,14 @@ public class InMemoryApiKeyCacheServiceImpl implements ApiKeyCacheService {
     }
 
     @Override
+    public Optional<ApiKey> getById(UUID apiKeyId) {
+        if (apiKeyId == null) {
+            return Optional.empty();
+        }
+        return getFromCache("id:" + apiKeyId);
+    }
+
+    @Override
     public void put(ApiKey apiKey) {
         if (apiKey == null || apiKey.getPrefix() == null) {
             return;
@@ -47,6 +56,32 @@ public class InMemoryApiKeyCacheServiceImpl implements ApiKeyCacheService {
             cache.put("id:" + apiKey.getId(), entry);
         }
         log.debug("Cached API key with prefix: {}", apiKey.getPrefix());
+    }
+
+    @Override
+    public void putNegative(String prefix) {
+        if (prefix == null || prefix.isBlank()) {
+            return;
+        }
+        Instant expiresAt = Instant.now().plus(NEGATIVE_TTL);
+        cache.put("neg:prefix:" + prefix.trim(), new CacheEntry(null, expiresAt));
+        log.debug("Cached negative miss for API key prefix: {}", prefix);
+    }
+
+    @Override
+    public boolean isNegative(String prefix) {
+        if (prefix == null || prefix.isBlank()) {
+            return false;
+        }
+        CacheEntry entry = cache.get("neg:prefix:" + prefix.trim());
+        if (entry != null) {
+            if (entry.isExpired()) {
+                cache.remove("neg:prefix:" + prefix.trim());
+                return false;
+            }
+            return true;
+        }
+        return false;
     }
 
     @Override

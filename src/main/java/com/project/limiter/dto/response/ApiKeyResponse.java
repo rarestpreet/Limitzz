@@ -22,6 +22,8 @@ public class ApiKeyResponse {
     private Long usage;
     private ApiKeyStatus status;
     private Instant expiresAt;
+    private Boolean isExpired;
+    private String allowedIps;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

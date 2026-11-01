@@ -63,10 +63,15 @@ public class ApiKeyServiceImpl implements ApiKeyService {
             throw new QuotaExceededException("Your plan allows " + maxActive + " active API keys. Deactivate or revoke one before creating another.");
         }
 
-        // Format: limitzz_<shortCustomerIdHex><dateHex>_<secretEntropy>
+        // Format: limitzz_<shortCustomerIdHex><dateHex><randomHex>_<secretEntropy>
         String customerShortHex = customerId.toString().replace("-", "").substring(0, 8);
         String timestampHex = Long.toHexString(Instant.now().getEpochSecond());
-        String publicPrefix = "limitzz_" + customerShortHex + timestampHex;
+
+        byte[] prefixRandomBytes = new byte[3];
+        SECURE_RANDOM.nextBytes(prefixRandomBytes);
+        String prefixEntropy = HexFormat.of().formatHex(prefixRandomBytes);
+
+        String publicPrefix = "limitzz_" + customerShortHex + timestampHex + prefixEntropy;
 
         byte[] randomBytes = new byte[20];
         SECURE_RANDOM.nextBytes(randomBytes);
@@ -75,6 +80,10 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         String rawApiKey = publicPrefix + "_" + secretEntropy;
         String keyHash = HashUtil.hashSha256(rawApiKey);
 
+        if (request.getExpiresAt() != null && request.getExpiresAt().isBefore(Instant.now())) {
+            throw new IllegalArgumentException("API key expiration timestamp must be in the future");
+        }
+
         ApiKey apiKey = ApiKey.builder()
                 .customer(customer)
                 .name(request.getName())
@@ -82,6 +91,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
                 .keyHash(keyHash)
                 .status(ApiKeyStatus.ACTIVE)
                 .expiresAt(request.getExpiresAt())
+                .allowedIps(request.getAllowedIps())
                 .usage(0L)
                 .build();
 
@@ -93,6 +103,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
                 .rawKey(rawApiKey)
                 .prefix(publicPrefix)
                 .expiresAt(saved.getExpiresAt())
+                .allowedIps(saved.getAllowedIps())
                 .build();
     }
 
@@ -110,8 +121,14 @@ public class ApiKeyServiceImpl implements ApiKeyService {
     @Transactional(readOnly = true)
     public ApiKeyResponse getApiKeyById(UUID customerId, UUID keyId) {
         log.info("Fetching API key ID: {} for customerId: {}", keyId, customerId);
-        ApiKey apiKey = apiKeyRepository.findByIdAndCustomerId(keyId, customerId)
-                .orElseThrow(() -> new ResourceNotFoundException("API key not found with ID: " + keyId));
+        ApiKey apiKey = apiKeyCacheService.getById(keyId)
+                .filter(k -> k.getCustomer() != null && customerId.equals(k.getCustomer().getId()))
+                .orElseGet(() -> {
+                    ApiKey dbKey = apiKeyRepository.findByIdAndCustomerId(keyId, customerId)
+                            .orElseThrow(() -> new ResourceNotFoundException("API key not found with ID: " + keyId));
+                    apiKeyCacheService.put(dbKey);
+                    return dbKey;
+                });
         return EntityMapper.toApiKeyResponse(apiKey);
     }
 
@@ -122,10 +139,26 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         ApiKey apiKey = apiKeyRepository.findByIdAndCustomerId(keyId, customerId)
                 .orElseThrow(() -> new ResourceNotFoundException("API key not found with ID: " + keyId));
 
+        if (status == ApiKeyStatus.ACTIVE) {
+            if (apiKey.getExpiresAt() != null && apiKey.getExpiresAt().isBefore(Instant.now())) {
+                throw new IllegalArgumentException("Cannot activate an expired API key. Key expired at: " + apiKey.getExpiresAt());
+            }
+            if (apiKey.getStatus() != ApiKeyStatus.ACTIVE) {
+                int maxActive = limitsProperties.getApiKey().getMaxActivePerCustomer();
+                long activeKeyCount = apiKeyRepository.countByCustomerIdAndStatus(customerId, ApiKeyStatus.ACTIVE);
+                if (activeKeyCount >= maxActive) {
+                    throw new QuotaExceededException("Your plan allows " + maxActive + " active API keys. Deactivate another key before activating this one.");
+                }
+            }
+        }
+
         apiKey.setStatus(status);
         apiKey.markUpdatedAt();
         ApiKey saved = apiKeyRepository.save(apiKey);
         apiKeyCacheService.evictById(keyId);
+        if (saved.getStatus() == ApiKeyStatus.ACTIVE) {
+            apiKeyCacheService.put(saved);
+        }
         return EntityMapper.toApiKeyResponse(saved);
     }
 
@@ -159,11 +192,17 @@ public class ApiKeyServiceImpl implements ApiKeyService {
                 ? rawApiKey.substring(0, secondUnderscoreIdx)
                 : rawApiKey.substring(0, underscoreIdx);
 
+        if (apiKeyCacheService.isNegative(prefix)) {
+            return null;
+        }
+
         ApiKey apiKey = apiKeyCacheService.getByPrefix(prefix)
                 .orElseGet(() -> {
                     ApiKey dbKey = apiKeyRepository.findByPrefix(prefix).orElse(null);
                     if (dbKey != null) {
                         apiKeyCacheService.put(dbKey);
+                    } else {
+                        apiKeyCacheService.putNegative(prefix);
                     }
                     return dbKey;
                 });
@@ -173,6 +212,8 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         }
 
         if (apiKey.getExpiresAt() != null && apiKey.getExpiresAt().isBefore(Instant.now())) {
+            apiKeyCacheService.evictById(apiKey.getId());
+            apiKeyCacheService.evictByPrefix(prefix);
             return null;
         }
 
