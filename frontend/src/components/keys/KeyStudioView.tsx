@@ -4,11 +4,12 @@ import { ApiKey, ApiKeyCreatedResponse, ApiKeyStatus } from '../../types/apiKey'
 import { PageResponse } from '../../types/pagination';
 import { CreateKeyModal } from './CreateKeyModal';
 import { KeySecretModal } from './KeySecretModal';
+import { EditKeyModal } from './EditKeyModal';
 import { SectionHead } from '../fx/SectionHead';
 import { Pagination } from '../ui/Pagination';
 import { useDebouncedValue } from '../../hooks/useTimers';
 import { splitIpList } from '../../utils/ipList';
-import { Plus, Trash2, Power, AlertCircle, RotateCw, Search, X } from 'lucide-react';
+import { Plus, Trash2, Power, AlertCircle, RotateCw, Search, X, Edit3 } from 'lucide-react';
 
 // Free-plan limits, mirrored from the docs page
 const MAX_ACTIVE_KEYS = 2;
@@ -48,6 +49,7 @@ export const KeyStudioView: React.FC = () => {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [secretModalOpen, setSecretModalOpen] = useState(false);
   const [newlyCreatedKey, setNewlyCreatedKey] = useState<ApiKeyCreatedResponse | null>(null);
+  const [editingKey, setEditingKey] = useState<ApiKey | null>(null);
 
   const keys = pageData?.content ?? [];
   const requestId = useRef(0);
@@ -282,7 +284,7 @@ export const KeyStudioView: React.FC = () => {
                   <th className="py-3 px-5 font-normal text-right">Checks</th>
                   <th className="py-3 px-5 font-normal">Created</th>
                   <th className="py-3 px-5 font-normal">Expires</th>
-                  <th className="py-3 px-5 font-normal">Allowed IPs</th>
+                  <th className="py-3 px-5 font-normal" title="Servers allowed to use this key">Allowed server IPs</th>
                   <th className="py-3 px-5 font-normal text-right">Actions</th>
                 </tr>
               </thead>
@@ -342,6 +344,15 @@ export const KeyStudioView: React.FC = () => {
                     <td className="py-4 px-5">
                       <div className="flex items-center justify-end gap-1">
                         <button
+                          onClick={() => setEditingKey(key)}
+                          disabled={busyKeyId === key.id}
+                          aria-label={`Edit ${key.name}`}
+                          title="Edit name and allowed server IPs"
+                          className="p-2 border border-white/[0.1] text-[#8f8a85] hover:text-[#f2efe9] hover:border-white/30 transition-colors disabled:opacity-30"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
                           onClick={() => handleStatusToggle(key)}
                           disabled={expired || busyKeyId === key.id}
                           aria-label={key.status === 'ACTIVE' ? `Deactivate ${key.name}` : `Activate ${key.name}`}
@@ -398,6 +409,16 @@ export const KeyStudioView: React.FC = () => {
         isOpen={createModalOpen}
         onClose={() => setCreateModalOpen(false)}
         onKeyCreated={handleKeyCreated}
+      />
+
+      <EditKeyModal
+        apiKey={editingKey}
+        expired={editingKey ? isKeyExpired(editingKey) : false}
+        onClose={() => setEditingKey(null)}
+        onSaved={() => {
+          setEditingKey(null);
+          loadKeys();
+        }}
       />
 
       <KeySecretModal

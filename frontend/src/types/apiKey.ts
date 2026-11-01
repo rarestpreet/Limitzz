@@ -24,6 +24,12 @@ export interface CreateApiKeyRequest {
   allowedIps?: string | null;
 }
 
+/** PUT /api-keys/{id}: replaces both fields; null or empty allowedIps means any IP. */
+export interface UpdateApiKeyRequest {
+  name: string;
+  allowedIps: string | null;
+}
+
 export interface ApiKeyQuery {
   status?: ApiKeyStatus;
   /** Partial match on name or prefix. */

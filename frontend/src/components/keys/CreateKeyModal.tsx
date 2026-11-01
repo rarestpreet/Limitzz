@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { createApiKey } from '../../api/apiKeys';
 import { ApiKeyCreatedResponse } from '../../types/apiKey';
 import { parseIpList } from '../../utils/ipList';
+import { AllowedIpsField } from './AllowedIpsField';
 import { Key, X, AlertCircle } from 'lucide-react';
 
 interface CreateKeyModalProps {
@@ -168,28 +169,7 @@ export const CreateKeyModal: React.FC<CreateKeyModalProps> = ({
           </div>
 
           {/* Allowed IPs */}
-          <div className="flex flex-col gap-1.5">
-            <label className="field-label" htmlFor="key-ips">Allowed client IPs (optional)</label>
-            <textarea
-              id="key-ips"
-              rows={2}
-              placeholder="e.g. 203.0.113.7, 10.0.0.0/16, 2001:db8::/32"
-              value={allowedIps}
-              onChange={e => setAllowedIps(e.target.value)}
-              aria-invalid={ipList.invalid.length > 0}
-              className={`field font-mono resize-y ${ipList.invalid.length ? '!border-[#f43f5e]/70' : ''}`}
-            />
-            {ipList.invalid.length > 0 ? (
-              <span className="text-[11px] text-[#f43f5e] font-mono">
-                Not a valid IP or CIDR block: {ipList.invalid.join(', ')}
-              </span>
-            ) : (
-              <span className="text-[11px] text-[#77716c]">
-                Leave empty to allow any IP. Otherwise this key only answers checks whose <code className="text-[#ff5a36]">clientIp</code> is
-                in this list; anything else gets <code className="text-[#ff5a36]">403</code>. IPv4, IPv6 and CIDR, separated by commas.
-              </span>
-            )}
-          </div>
+          <AllowedIpsField id="key-ips" value={allowedIps} onChange={setAllowedIps} parsed={ipList} />
 
           <div className="pt-2 flex items-center justify-between gap-3 border-t border-white/[0.08]">
             <span className="text-[11px] text-[#77716c]">Your plan allows 2 active keys.</span>

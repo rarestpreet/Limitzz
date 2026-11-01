@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import { ApiKey, ApiKeyCreatedResponse, ApiKeyQuery, ApiKeyStatus, CreateApiKeyRequest } from '../types/apiKey';
+import { ApiKey, ApiKeyCreatedResponse, ApiKeyQuery, ApiKeyStatus, CreateApiKeyRequest, UpdateApiKeyRequest } from '../types/apiKey';
 import { PageParams, PageResponse, toQuery } from '../types/pagination';
 
 export async function fetchApiKeys(params: ApiKeyQuery & PageParams = {}): Promise<PageResponse<ApiKey>> {
@@ -15,6 +15,13 @@ export async function countApiKeys(status: ApiKeyStatus): Promise<number> {
 export async function createApiKey(payload: CreateApiKeyRequest): Promise<ApiKeyCreatedResponse> {
   return apiFetch<ApiKeyCreatedResponse>('/api-keys', {
     method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateApiKey(id: string, payload: UpdateApiKeyRequest): Promise<ApiKey> {
+  return apiFetch<ApiKey>(`/api-keys/${id}`, {
+    method: 'PUT',
     body: JSON.stringify(payload),
   });
 }
