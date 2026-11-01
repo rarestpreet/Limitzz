@@ -273,8 +273,9 @@ export const DocsView: React.FC<DocsViewProps> = ({ onNavigate }) => {
             <Table
               head={['Action', 'How']}
               rows={[
-                ['Create', 'Key Studio → New key. Give it a name that says where it’s used, e.g. checkout-service (prod). Optionally set an expiry date.'],
+                ['Create', 'Key Studio → New key. Give it a name that says where it’s used, e.g. checkout-service (prod). Optionally set an expiry and allowed client IPs.'],
                 ['Copy', 'The full key is displayed once, right after creation. If you lose it, revoke it and create a new one.'],
+                ['Expire', 'Pick 30, 60 or 90 days or a custom date. Once a key expires, checks with it fail with 401 and it can’t be turned back on; create a new key instead.'],
                 ['Deactivate', 'The power button pauses a key. Checks with it fail with 401 until you turn it back on.'],
                 ['Revoke', 'The bin button deletes a key permanently. Use it when a key leaks or a service is retired.'],
                 ['Rotate', 'Create a second key, deploy it, then revoke the old one. Your plan allows 2 active keys, which is exactly what rotation needs.'],
@@ -283,6 +284,26 @@ export const DocsView: React.FC<DocsViewProps> = ({ onNavigate }) => {
             <Callout tone="warn">
               Keys belong on your server only: environment variables or a secret manager. Never ship one in browser JavaScript or a
               mobile app, and never commit it to git.
+            </Callout>
+
+            <h3 className="field-label !text-[#f2efe9] mt-2">Expiring keys</h3>
+            <p>
+              Time-limited keys suit staging, contractors and CI pipelines: they stop working on their own. Key Studio marks them{' '}
+              <strong className="text-[#f43f5e]">Expired</strong> the moment they lapse, and they no longer count towards your 2
+              active keys once they’re switched off.
+            </p>
+
+            <h3 className="field-label !text-[#f2efe9] mt-2">Allowed client IPs</h3>
+            <p>
+              You can restrict a key to a list of IPv4 / IPv6 addresses and CIDR blocks, e.g.{' '}
+              <C>203.0.113.7, 10.0.0.0/16, 2001:db8::/32</C>. The list is matched against the <C>clientIp</C> you send in each
+              check: a check whose <C>clientIp</C> is outside the list, or that has no <C>clientIp</C>, is answered with{' '}
+              <C>403 Forbidden</C>. Leave the list empty to allow any IP.
+            </p>
+            <Callout>
+              Behind a proxy, load balancer or Kubernetes ingress, make sure the <C>clientIp</C> you send is the real client
+              address (the first entry of <C>X-Forwarded-For</C>), not the proxy’s, or every check will be compared against the
+              wrong IP.
             </Callout>
           </DocSection>
 
@@ -404,11 +425,20 @@ Retry-After: 1
               head={['Status', 'Cause', 'Fix']}
               rows={[
                 ['400', 'Missing endpoint, malformed JSON, or the endpoint exists in several of your projects.', 'Send a JSON body with endpoint; add projectId if it’s ambiguous.'],
-                ['401', 'X-API-Key missing, wrong, expired or deactivated.', 'Check the key in Key Studio.'],
+                ['401', 'X-API-Key missing, wrong, expired or deactivated.', 'Check the key in Key Studio; replace expired keys.'],
                 [
                   '403',
-                  <>Quota Exceeded: your key used up its daily or lifetime checks.</>,
+                  <>
+                    <C>"error": "Quota Exceeded"</C>: your key used up its daily or lifetime checks.
+                  </>,
                   <>Daily quota: wait for <C>Retry-After</C> seconds (resets 00:00 UTC). Lifetime: create a new key.</>,
+                ],
+                [
+                  '403',
+                  <>
+                    <C>"error": "Forbidden"</C>: the <C>clientIp</C> isn’t in the key’s allowed IPs.
+                  </>,
+                  'Send the real client IP, or add it to the key’s allowed list.',
                 ],
                 ['404', 'No active policy for this endpoint.', 'Create or activate a policy, or fix the endpoint string.'],
                 ['5xx', 'Something went wrong on our side.', 'Apply your outage choice and retry later.'],
@@ -422,7 +452,8 @@ Retry-After: 1
             <Callout>
               <C>429</C> is about <em>your</em> users: pass it on to them. <C>403 Quota Exceeded</C> is about <em>your</em> Limitzz
               plan: don’t forward it to your users; log it and apply your outage choice (let requests through, or reject them)
-              until the quota resets. Treat any other non-200 the same way.
+              until the quota resets. A <C>403 Forbidden</C> for an IP outside the allowed list is a real rejection: return 403 to
+              that caller. Treat any other non-200 like an outage.
             </Callout>
           </DocSection>
 
@@ -459,6 +490,30 @@ Retry-After: 1
               Policy Studio can also generate a ready-made snippet for a specific policy: open a policy and press the{' '}
               <C>&lt;/&gt;</C> button.
             </p>
+
+            <h3 className="field-label !text-[#f2efe9] mt-2">Retrying limited requests</h3>
+            <p>
+              On the <em>calling</em> side (your own clients, SDKs, jobs) honour <C>Retry-After</C> first and fall back to
+              exponential backoff with jitter, so retries spread out instead of arriving in a wave.
+            </p>
+            <CodeBlock
+              label="JavaScript · retry with Retry-After and backoff"
+              code={`async function fetchWithBackoff(url, init = {}, maxRetries = 5) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, init);
+    if (res.status !== 429 || attempt === maxRetries) return res;
+
+    // Prefer the server's hint; otherwise back off exponentially (0.5s, 1s, 2s, ...) capped at 30s
+    const retryAfter = Number(res.headers.get("Retry-After"));
+    const backoffMs = Number.isFinite(retryAfter) && retryAfter > 0
+      ? retryAfter * 1000
+      : Math.min(30_000, 500 * 2 ** attempt);
+
+    // Full jitter keeps many clients from retrying in lockstep
+    await new Promise(r => setTimeout(r, Math.random() * backoffMs));
+  }
+}`}
+            />
           </DocSection>
 
           {/* 08 Limits */}
@@ -472,6 +527,17 @@ Retry-After: 1
                 ['Policies', 'Sample policies only', 'Your own projects and policies'],
                 ['Test console run size', 'Up to 50 requests', 'Up to 500 requests'],
                 ['Daily reset', '-', '00:00 UTC'],
+                ['Key options', '-', 'Optional expiry and allowed client IPs per key'],
+              ]}
+            />
+
+            <h3 className="field-label !text-[#f2efe9] mt-2">Sign-in security</h3>
+            <Table
+              head={['Protection', 'Limit', 'What you’ll see']}
+              rows={[
+                ['Failed sign-ins', '5 wrong passwords for an account', 'Sign-in locked for 15 minutes, with a countdown. It clears on its own; a successful sign-in resets the count.'],
+                ['Password reset codes', '3 per account every 15 minutes, 10 per network per hour', 'The “send code” button waits until you can request another.'],
+                ['Requests to sign-in pages', '30 per minute per network', 'A short wait before you can try again.'],
               ]}
             />
             <p className="text-sm">
@@ -546,7 +612,7 @@ Retry-After: 1
                   <dt className="text-[#f43f5e]">429</dt>
                   <dd className="text-[#c9c4bd]">limited, send Retry-After</dd>
                   <dt className="text-[#ff5a36]">403</dt>
-                  <dd className="text-[#c9c4bd]">your quota used up</dd>
+                  <dd className="text-[#c9c4bd]">quota used up, or IP not allowed</dd>
                   <dt className="text-[#77716c]">other</dt>
                   <dd className="text-[#c9c4bd]">apply outage choice</dd>
                 </div>

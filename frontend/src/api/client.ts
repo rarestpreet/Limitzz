@@ -1,9 +1,33 @@
 const API_BASE = (import.meta.env.VITE_BASE_URL || '').trim();
 
-export interface ApiError {
-  message: string;
+export interface ApiError extends Error {
   status?: number;
-  errors?: Record<string, string>;
+  /** Seconds until the action may be retried (auth lockouts, OTP throttling, quotas). */
+  retryAfterSeconds?: number;
+  isQuotaError?: boolean;
+  isAuthError?: boolean;
+}
+
+const COOLDOWN_SUFFIX = /\s*\(cooldown: (\d+) ms, remaining: -?\d+\)\s*$/;
+
+/**
+ * Seconds to wait before retrying. Prefers the Retry-After header; falls back to the
+ * cooldown embedded in the message, since browsers hide Retry-After on cross-origin
+ * responses unless the API exposes it.
+ */
+export function readRetryAfter(response: Response, message?: string): number | undefined {
+  const header = response.headers.get('Retry-After');
+  if (header && /^\d+$/.test(header.trim())) return parseInt(header, 10);
+  const cooldown = message?.match(COOLDOWN_SUFFIX);
+  if (cooldown) return Math.ceil(parseInt(cooldown[1], 10) / 1000);
+  const wait = message?.match(/wait (\d+) seconds/i);
+  if (wait) return parseInt(wait[1], 10);
+  return undefined;
+}
+
+/** Removes the internal "(cooldown: … ms, remaining: …)" suffix from server messages. */
+export function cleanMessage(message: string): string {
+  return message.replace(COOLDOWN_SUFFIX, '').trim();
 }
 
 export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -50,8 +74,9 @@ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): 
       window.dispatchEvent(new Event('limitzz_auth_change'));
     }
 
-    const error: any = new Error(errorMessage);
+    const error = new Error(cleanMessage(errorMessage)) as ApiError;
     error.status = response.status;
+    error.retryAfterSeconds = readRetryAfter(response, errorMessage);
     // 403 with "Quota Exceeded" means a plan allowance ran out, not a permissions problem
     error.isQuotaError = response.status === 403 && /quota/i.test(errorMessage + ' ' + (errorTitle ?? ''));
     throw error;

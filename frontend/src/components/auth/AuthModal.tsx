@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { loginCustomer, registerCustomer, generatePasswordOtp, resetPassword } from '../../api/auth';
 import { getGuestId } from '../../api/gateway';
+import { useCountdown, formatCountdown } from '../../hooks/useTimers';
 import { 
   X, 
   LogIn, 
@@ -10,8 +11,36 @@ import {
   AlertCircle, 
   CheckCircle2, 
   ArrowRight,
-  ShieldCheck
+  ShieldCheck,
+  Timer
 } from 'lucide-react';
+
+/**
+ * What a 429 from the auth endpoints blocks:
+ * - lockout: sign-in only (5 failed attempts lock it for 15 minutes)
+ * - otp: requesting reset codes (3 per 15 minutes per account, 10 per hour per network)
+ * - network: every auth request from this IP (more than 30 per minute)
+ */
+type ThrottleScope = 'lockout' | 'otp' | 'network';
+
+interface Throttle {
+  scope: ThrottleScope;
+  until: number;
+  detail: string;
+}
+
+const THROTTLE_HEADLINE: Record<ThrottleScope, string> = {
+  lockout: 'Sign-in temporarily locked for security',
+  otp: 'Too many reset codes requested',
+  network: 'Too many requests from your network',
+};
+
+function classifyThrottle(fallback: ThrottleScope, message: string): ThrottleScope {
+  if (/otp/i.test(message)) return 'otp';
+  if (/failed login/i.test(message)) return 'lockout';
+  if (/authentication requests from this ip/i.test(message)) return 'network';
+  return fallback;
+}
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -48,7 +77,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const [throttle, setThrottle] = useState<Throttle | null>(null);
+  const secondsLeft = useCountdown(throttle?.until ?? null);
+
+  // Clear the lock notice once the countdown runs out
+  useEffect(() => {
+    if (throttle && secondsLeft === 0) setThrottle(null);
+  }, [throttle, secondsLeft]);
+
   if (!isOpen) return null;
+
+  const isBlocked = (...scopes: ThrottleScope[]) =>
+    throttle !== null && secondsLeft > 0 && (throttle.scope === 'network' || scopes.includes(throttle.scope));
+
+  /** Turns a 429 into a countdown; returns false for any other error so the caller shows it normally. */
+  const handleThrottle = (err: any, fallback: ThrottleScope): boolean => {
+    if (err?.status !== 429) return false;
+    const seconds = err.retryAfterSeconds ?? (fallback === 'network' ? 60 : 15 * 60);
+    const detail = err.message || 'Please wait before trying again.';
+    setThrottle({ scope: classifyThrottle(fallback, detail), until: Date.now() + seconds * 1000, detail });
+    setErrorMsg(null);
+    return true;
+  };
+
+  const lockedLabel = `Locked · ${formatCountdown(secondsLeft)}`;
 
   const handleTabChange = (tab: 'login' | 'register' | 'otp') => {
     setActiveTab(tab);
@@ -69,13 +121,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         name: resp.name,
         email: resp.email,
       });
+      setThrottle(null);
       setSuccessMsg('Signed in.');
       setTimeout(() => {
         onClose();
         if (onSuccessRedirect) onSuccessRedirect();
       }, 500);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Authentication failed. Please verify your credentials.');
+      if (handleThrottle(err, 'lockout')) return;
+      setErrorMsg(
+        err.status === 401
+          ? 'Incorrect email or password. 5 failed attempts lock sign-in for 15 minutes.'
+          : err.message || 'Authentication failed. Please verify your credentials.'
+      );
     } finally {
       setLoading(false);
     }
@@ -108,6 +166,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         if (onSuccessRedirect) onSuccessRedirect();
       }, 600);
     } catch (err: any) {
+      if (handleThrottle(err, 'network')) return;
       setErrorMsg(err.message || 'Registration failed. An account with this email may already exist.');
     } finally {
       setLoading(false);
@@ -125,6 +184,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setOtpStep(2);
       setSuccessMsg('6-digit OTP has been generated and dispatched to your email.');
     } catch (err: any) {
+      if (handleThrottle(err, 'otp')) return;
       setErrorMsg(err.message || 'Failed to dispatch OTP. Please check the email address.');
     } finally {
       setLoading(false);
@@ -152,6 +212,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setOtpNewPassword('');
       }, 1500);
     } catch (err: any) {
+      if (handleThrottle(err, 'network')) return;
       setErrorMsg(err.message || 'Failed to reset password. Verify your OTP.');
     } finally {
       setLoading(false);
@@ -248,6 +309,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         {/* Notifications */}
+        {throttle && secondsLeft > 0 && (
+          <div className="mx-6 mt-4 p-3 border-l-2 border-[#ff5a36] bg-[#ff5a36]/[0.07] text-xs flex items-start gap-3" role="status" aria-live="polite">
+            <Timer className="w-4 h-4 text-[#ff5a36] shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <p className="font-semibold text-[#f2efe9]">{THROTTLE_HEADLINE[throttle.scope]}</p>
+              <p className="mt-0.5 text-[#c9c4bd]">
+                Try again in <span className="font-mono text-[#ff5a36] tabular-nums">{formatCountdown(secondsLeft)}</span>.{' '}
+                {throttle.scope === 'lockout' && 'The lock clears on its own; nothing else is needed.'}
+              </p>
+              <p className="mt-1 text-[11px] text-[#8f8a85]">{throttle.detail}</p>
+            </div>
+          </div>
+        )}
         {errorMsg && (
           <div className="mx-6 mt-4 p-3 border-l-2 border-[#f43f5e] bg-[#93000a]/15 text-xs text-[#ffdad6] flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-[#f43f5e] shrink-0" />
@@ -301,12 +375,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || isBlocked('lockout')}
                 className="mt-2 w-full py-2.5 bg-[#ef233c] hover:bg-[#ff3b52] press active:bg-[#b5121b] text-[#060505] font-semibold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2"
               >
-                <span>{loading ? 'Authenticating...' : 'Sign In & Issue Session'}</span>
+                <span>{isBlocked('lockout') ? lockedLabel : loading ? 'Authenticating...' : 'Sign In & Issue Session'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
+              <p className="text-[10.5px] text-[#77716c] text-center">
+                For your security, 5 failed attempts lock sign-in for 15 minutes.
+              </p>
             </form>
           )}
 
@@ -352,10 +429,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || isBlocked()}
                 className="mt-2 w-full py-2.5 bg-[#ef233c] hover:bg-[#ff3b52] press active:bg-[#b5121b] text-[#060505] font-semibold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2"
               >
-                <span>{loading ? 'Registering...' : 'Create Account & Start Session'}</span>
+                <span>{isBlocked() ? lockedLabel : loading ? 'Registering...' : 'Create Account & Start Session'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </form>
@@ -387,16 +464,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       className="field"
                     />
                     <p className="text-[11px] text-[#77716c]">
-                      A 6-digit verification code will be dispatched to this inbox (valid for 5 minutes).
+                      A 6-digit verification code will be dispatched to this inbox (valid for 5 minutes). You can request up to 3
+                      codes every 15 minutes.
                     </p>
                   </div>
 
                   <button
                     type="submit"
-                    disabled={loading}
+                    disabled={loading || isBlocked('otp')}
                     className="w-full py-2.5 bg-[#ef233c] hover:bg-[#ff3b52] press text-[#060505] font-semibold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                   >
-                    <span>{loading ? 'Sending Code...' : 'Send Password Reset Code'}</span>
+                    <span>{isBlocked('otp') ? lockedLabel : loading ? 'Sending Code...' : 'Send Password Reset Code'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </form>
@@ -421,7 +499,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       placeholder="123456"
                       value={otpCode}
                       onChange={e => setOtpCode(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-[#0e0b0c] border border-white/[0.1] text-sm font-mono tracking-widest text-[#f2efe9] placeholder-[#77716c] focus:outline-none focus:border-[#ef233c]"
+                      className="field text-sm font-mono tracking-widest"
                     />
                   </div>
 
@@ -448,10 +526,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </button>
                     <button
                       type="submit"
-                      disabled={loading}
+                      disabled={loading || isBlocked()}
                       className="flex-1 py-2.5 bg-[#ef233c] hover:bg-[#ff3b52] press text-[#060505] font-semibold text-xs transition-all disabled:opacity-50"
                     >
-                      {loading ? 'Updating Password...' : 'Verify & Set New Password'}
+                      {isBlocked() ? lockedLabel : loading ? 'Updating Password...' : 'Verify & Set New Password'}
                     </button>
                   </div>
                 </form>
