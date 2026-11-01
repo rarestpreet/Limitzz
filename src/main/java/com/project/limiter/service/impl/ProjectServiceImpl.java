@@ -3,6 +3,7 @@ package com.project.limiter.service.impl;
 import com.project.limiter.cache.PolicyCacheService;
 import com.project.limiter.dto.request.CreateProjectRequest;
 import com.project.limiter.dto.request.UpdateProjectRequest;
+import com.project.limiter.dto.response.PageResponse;
 import com.project.limiter.dto.response.ProjectResponse;
 import com.project.limiter.exception.DuplicateResourceException;
 import com.project.limiter.exception.ResourceNotFoundException;
@@ -15,15 +16,18 @@ import com.project.limiter.repository.CustomerRepository;
 import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.repository.ProjectRepository;
 import com.project.limiter.service.ProjectService;
+import com.project.limiter.specification.ProjectSpecification;
 import com.project.limiter.utils.EntityMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -64,12 +68,13 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ProjectResponse> getProjects(UUID customerId) {
-        log.info("Fetching all projects for customerId: {}", customerId);
-        return projectRepository.findByCustomerId(customerId)
-                .stream()
-                .map(EntityMapper::toProjectResponse)
-                .collect(Collectors.toList());
+    public PageResponse<ProjectResponse> getProjects(UUID customerId, ProjectStatus status, String name, Pageable pageable) {
+        log.info("Fetching paged projects for customerId: {} (page: {}, size: {}, sort: {})",
+                customerId, pageable.getPageNumber(), pageable.getPageSize(), pageable.getSort());
+        Specification<Project> spec = ProjectSpecification.build(customerId, status, name);
+        Page<ProjectResponse> page = projectRepository.findAll(spec, pageable)
+                .map(EntityMapper::toProjectResponse);
+        return PageResponse.from(page);
     }
 
     @Override

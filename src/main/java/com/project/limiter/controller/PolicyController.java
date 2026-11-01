@@ -1,12 +1,17 @@
 package com.project.limiter.controller;
 
 import com.project.limiter.dto.request.UpdatePolicyRequest;
+import com.project.limiter.dto.response.PageResponse;
 import com.project.limiter.dto.response.PolicyResponse;
+import com.project.limiter.model.enums.AlgorithmType;
 import com.project.limiter.model.enums.PolicyStatus;
 import com.project.limiter.security.CustomerUserDetails;
 import com.project.limiter.service.PolicyService;
+import com.project.limiter.utils.PageableUtil;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
+@Slf4j
 @RestController
 @RequestMapping("/policies")
 @RequiredArgsConstructor
@@ -28,11 +34,29 @@ public class PolicyController {
 
     private final PolicyService policyService;
 
+    @GetMapping
+    public ResponseEntity<PageResponse<PolicyResponse>> getPolicies(
+            @AuthenticationPrincipal CustomerUserDetails principal,
+            @RequestParam(required = false) UUID projectId,
+            @RequestParam(required = false) PolicyStatus status,
+            @RequestParam(required = false) AlgorithmType algorithmType,
+            @RequestParam(required = false) String endpoint,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "5") int size,
+            @RequestParam(defaultValue = "createdAt,desc") String sort) {
+        UUID customerId = principal.getCustomer().getId();
+        log.info("Request to get policies for customerId: {} (projectId: {}, status: {}, algo: {}, endpoint: {}, page: {}, size: {}, sort: {})",
+                customerId, projectId, status, algorithmType, endpoint, page, size, sort);
+        Pageable pageable = PageableUtil.createPageable(page, size, sort, "createdAt");
+        return ResponseEntity.ok(policyService.getPolicies(customerId, projectId, status, algorithmType, endpoint, pageable));
+    }
+
     @GetMapping("/{policyId}")
     public ResponseEntity<PolicyResponse> getPolicyById(
             @AuthenticationPrincipal CustomerUserDetails principal,
             @PathVariable UUID policyId) {
         UUID customerId = principal.getCustomer().getId();
+        log.info("Request to get policy by ID: {} for customerId: {}", policyId, customerId);
         return ResponseEntity.ok(policyService.getPolicyById(customerId, policyId));
     }
 

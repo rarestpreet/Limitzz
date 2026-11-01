@@ -4,6 +4,7 @@ import com.project.limiter.config.RateLimiterLimitsProperties;
 import com.project.limiter.dto.request.CreateApiKeyRequest;
 import com.project.limiter.dto.response.ApiKeyCreatedResponse;
 import com.project.limiter.dto.response.ApiKeyResponse;
+import com.project.limiter.dto.response.PageResponse;
 import com.project.limiter.exception.QuotaExceededException;
 import com.project.limiter.exception.ResourceNotFoundException;
 import com.project.limiter.model.ApiKey;
@@ -14,10 +15,14 @@ import com.project.limiter.repository.CustomerRepository;
 import com.project.limiter.cache.ApiKeyCacheService;
 import com.project.limiter.service.ApiKeyService;
 import com.project.limiter.service.ApiKeyUsageTracker;
+import com.project.limiter.specification.ApiKeySpecification;
 import com.project.limiter.utils.EntityMapper;
 import com.project.limiter.utils.HashUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,9 +36,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -109,12 +112,13 @@ public class ApiKeyServiceImpl implements ApiKeyService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ApiKeyResponse> getApiKeys(UUID customerId) {
-        log.info("Fetching API keys for customerId: {}", customerId);
-        return apiKeyRepository.findByCustomerIdAndStatusNot(customerId, ApiKeyStatus.TERMINATED)
-                .stream()
-                .map(EntityMapper::toApiKeyResponse)
-                .collect(Collectors.toList());
+    public PageResponse<ApiKeyResponse> getApiKeys(UUID customerId, ApiKeyStatus status, String search, Pageable pageable) {
+        log.info("Fetching paged API keys for customerId: {} (page: {}, size: {}, sort: {})",
+                customerId, pageable.getPageNumber(), pageable.getPageSize(), pageable.getSort());
+        Specification<ApiKey> spec = ApiKeySpecification.build(customerId, status, search);
+        Page<ApiKeyResponse> page = apiKeyRepository.findAll(spec, pageable)
+                .map(EntityMapper::toApiKeyResponse);
+        return PageResponse.from(page);
     }
 
     @Override

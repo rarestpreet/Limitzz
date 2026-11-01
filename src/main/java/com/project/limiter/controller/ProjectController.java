@@ -3,13 +3,20 @@ package com.project.limiter.controller;
 import com.project.limiter.dto.request.CreatePolicyRequest;
 import com.project.limiter.dto.request.CreateProjectRequest;
 import com.project.limiter.dto.request.UpdateProjectRequest;
+import com.project.limiter.dto.response.PageResponse;
 import com.project.limiter.dto.response.PolicyResponse;
 import com.project.limiter.dto.response.ProjectResponse;
+import com.project.limiter.model.enums.AlgorithmType;
+import com.project.limiter.model.enums.PolicyStatus;
+import com.project.limiter.model.enums.ProjectStatus;
 import com.project.limiter.security.CustomerUserDetails;
 import com.project.limiter.service.PolicyService;
 import com.project.limiter.service.ProjectService;
+import com.project.limiter.utils.PageableUtil;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,11 +27,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @RestController
 @RequestMapping("/projects")
 @RequiredArgsConstructor
@@ -38,15 +46,24 @@ public class ProjectController {
             @AuthenticationPrincipal CustomerUserDetails principal,
             @Valid @RequestBody CreateProjectRequest request) {
         UUID customerId = principal.getCustomer().getId();
+        log.info("Request to create project: '{}' for customerId: {}", request.getName(), customerId);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(projectService.createProject(customerId, request));
     }
 
     @GetMapping
-    public ResponseEntity<List<ProjectResponse>> getProjects(
-            @AuthenticationPrincipal CustomerUserDetails principal) {
+    public ResponseEntity<PageResponse<ProjectResponse>> getProjects(
+            @AuthenticationPrincipal CustomerUserDetails principal,
+            @RequestParam(required = false) ProjectStatus status,
+            @RequestParam(required = false) String name,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "5") int size,
+            @RequestParam(defaultValue = "createdAt,desc") String sort) {
         UUID customerId = principal.getCustomer().getId();
-        return ResponseEntity.ok(projectService.getProjects(customerId));
+        log.info("Request to get projects for customerId: {} (status: {}, name: {}, page: {}, size: {}, sort: {})",
+                customerId, status, name, page, size, sort);
+        Pageable pageable = PageableUtil.createPageable(page, size, sort, "createdAt");
+        return ResponseEntity.ok(projectService.getProjects(customerId, status, name, pageable));
     }
 
     @GetMapping("/{projectId}")
@@ -54,6 +71,7 @@ public class ProjectController {
             @AuthenticationPrincipal CustomerUserDetails principal,
             @PathVariable UUID projectId) {
         UUID customerId = principal.getCustomer().getId();
+        log.info("Request to get project by ID: {} for customerId: {}", projectId, customerId);
         return ResponseEntity.ok(projectService.getProjectById(customerId, projectId));
     }
 
@@ -63,6 +81,7 @@ public class ProjectController {
             @PathVariable UUID projectId,
             @Valid @RequestBody UpdateProjectRequest request) {
         UUID customerId = principal.getCustomer().getId();
+        log.info("Request to update project ID: {} for customerId: {}", projectId, customerId);
         return ResponseEntity.ok(projectService.updateProject(customerId, projectId, request));
     }
 
@@ -71,6 +90,7 @@ public class ProjectController {
             @AuthenticationPrincipal CustomerUserDetails principal,
             @PathVariable UUID projectId) {
         UUID customerId = principal.getCustomer().getId();
+        log.info("Request to delete project ID: {} for customerId: {}", projectId, customerId);
         projectService.deleteProject(customerId, projectId);
         return ResponseEntity.noContent().build();
     }
@@ -81,15 +101,25 @@ public class ProjectController {
             @PathVariable UUID projectId,
             @Valid @RequestBody CreatePolicyRequest request) {
         UUID customerId = principal.getCustomer().getId();
+        log.info("Request to create policy for projectId: {} and customerId: {}", projectId, customerId);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(policyService.createPolicy(customerId, projectId, request));
     }
 
     @GetMapping("/{projectId}/policies")
-    public ResponseEntity<List<PolicyResponse>> getPoliciesByProject(
+    public ResponseEntity<PageResponse<PolicyResponse>> getPoliciesByProject(
             @AuthenticationPrincipal CustomerUserDetails principal,
-            @PathVariable UUID projectId) {
+            @PathVariable UUID projectId,
+            @RequestParam(required = false) PolicyStatus status,
+            @RequestParam(required = false) AlgorithmType algorithmType,
+            @RequestParam(required = false) String endpoint,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "5") int size,
+            @RequestParam(defaultValue = "createdAt,desc") String sort) {
         UUID customerId = principal.getCustomer().getId();
-        return ResponseEntity.ok(policyService.getPoliciesByProject(customerId, projectId));
+        log.info("Request to get policies for projectId: {} (status: {}, algo: {}, endpoint: {}, page: {}, size: {}, sort: {})",
+                projectId, status, algorithmType, endpoint, page, size, sort);
+        Pageable pageable = PageableUtil.createPageable(page, size, sort, "createdAt");
+        return ResponseEntity.ok(policyService.getPolicies(customerId, projectId, status, algorithmType, endpoint, pageable));
     }
 }

@@ -1,10 +1,12 @@
 package com.project.limiter.service.impl;
 
+import com.project.limiter.cache.PolicyCacheService;
 import com.project.limiter.config.AlgorithmConfig;
 import com.project.limiter.config.AnchoredWindowConfig;
 import com.project.limiter.config.TokenBucketConfig;
 import com.project.limiter.dto.request.CreatePolicyRequest;
 import com.project.limiter.dto.request.UpdatePolicyRequest;
+import com.project.limiter.dto.response.PageResponse;
 import com.project.limiter.dto.response.PolicyResponse;
 import com.project.limiter.exception.DuplicateResourceException;
 import com.project.limiter.exception.InvalidPolicyConfigurationException;
@@ -16,16 +18,17 @@ import com.project.limiter.model.enums.PolicyStatus;
 import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.repository.ProjectRepository;
 import com.project.limiter.service.PolicyService;
+import com.project.limiter.specification.PolicySpecification;
 import com.project.limiter.utils.EntityMapper;
-import com.project.limiter.cache.PolicyCacheService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -80,18 +83,19 @@ public class PolicyServiceImpl implements PolicyService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<PolicyResponse> getPoliciesByProject(UUID customerId, UUID projectId) {
-        log.info("Fetching policies for projectId: {}, customerId: {}", projectId, customerId);
+    public PageResponse<PolicyResponse> getPolicies(UUID customerId, UUID projectId, PolicyStatus status, AlgorithmType algorithmType, String endpoint, Pageable pageable) {
+        log.info("Fetching paged policies for customerId: {}, projectId: {} (page: {}, size: {}, sort: {})",
+                customerId, projectId, pageable.getPageNumber(), pageable.getPageSize(), pageable.getSort());
 
-        // Verify project ownership before listing its policies
-        projectRepository.findByIdAndCustomerId(projectId, customerId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Project not found with ID: " + projectId));
+        if (projectId != null) {
+            projectRepository.findByIdAndCustomerId(projectId, customerId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Project not found with ID: " + projectId));
+        }
 
-        return policyRepository.findByProjectId(projectId)
-                .stream()
-                .map(EntityMapper::toPolicyResponse)
-                .collect(Collectors.toList());
+        Specification<Policy> spec = PolicySpecification.build(customerId, projectId, status, algorithmType, endpoint);
+        Page<PolicyResponse> page = policyRepository.findAll(spec, pageable)
+                .map(EntityMapper::toPolicyResponse);
+        return PageResponse.from(page);
     }
 
     @Override
