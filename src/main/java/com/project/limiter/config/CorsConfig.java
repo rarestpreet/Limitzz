@@ -27,7 +27,14 @@ public class CorsConfig {
         configuration.setAllowedOriginPatterns(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
-        configuration.setExposedHeaders(List.of("Authorization"));
+        // Browsers hide non-safelisted response headers cross-origin unless exposed here
+        configuration.setExposedHeaders(List.of(
+                "Authorization",
+                "Retry-After",
+                "X-RateLimit-Limit",
+                "X-RateLimit-Remaining",
+                "X-RateLimit-Reset",
+                "X-RateLimit-Degraded"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 
