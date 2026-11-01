@@ -1,6 +1,7 @@
 package com.project.limiter.controller;
 
 import com.project.limiter.dto.request.CreateApiKeyRequest;
+import com.project.limiter.dto.request.UpdateApiKeyRequest;
 import com.project.limiter.dto.response.ApiKeyCreatedResponse;
 import com.project.limiter.dto.response.ApiKeyResponse;
 import com.project.limiter.dto.response.PageResponse;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -67,6 +69,16 @@ public class ApiKeyController {
         UUID customerId = principal.getCustomer().getId();
         log.info("Request to get API key by ID: {} for customerId: {}", id, customerId);
         return ResponseEntity.ok(apiKeyService.getApiKeyById(customerId, id));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiKeyResponse> updateApiKey(
+            @AuthenticationPrincipal CustomerUserDetails principal,
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateApiKeyRequest request) {
+        UUID customerId = principal.getCustomer().getId();
+        log.info("Request to update API key ID: {} for customerId: {}", id, customerId);
+        return ResponseEntity.ok(apiKeyService.updateApiKey(customerId, id, request));
     }
 
     @PatchMapping("/{id}/status")

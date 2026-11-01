@@ -2,6 +2,7 @@ package com.project.limiter.service.impl;
 
 import com.project.limiter.config.RateLimiterLimitsProperties;
 import com.project.limiter.dto.request.CreateApiKeyRequest;
+import com.project.limiter.dto.request.UpdateApiKeyRequest;
 import com.project.limiter.dto.response.ApiKeyCreatedResponse;
 import com.project.limiter.dto.response.ApiKeyResponse;
 import com.project.limiter.dto.response.PageResponse;
@@ -18,6 +19,7 @@ import com.project.limiter.service.ApiKeyUsageTracker;
 import com.project.limiter.specification.ApiKeySpecification;
 import com.project.limiter.utils.EntityMapper;
 import com.project.limiter.utils.HashUtil;
+import com.project.limiter.utils.IpAddressMatcherUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -87,6 +89,10 @@ public class ApiKeyServiceImpl implements ApiKeyService {
             throw new IllegalArgumentException("API key expiration timestamp must be in the future");
         }
 
+        if (request.getAllowedIps() != null && !request.getAllowedIps().isBlank()) {
+            IpAddressMatcherUtil.validateAllowedIps(request.getAllowedIps());
+        }
+
         ApiKey apiKey = ApiKey.builder()
                 .customer(customer)
                 .name(request.getName())
@@ -134,6 +140,35 @@ public class ApiKeyServiceImpl implements ApiKeyService {
                     return dbKey;
                 });
         return EntityMapper.toApiKeyResponse(apiKey);
+    }
+
+    @Override
+    @Transactional
+    public ApiKeyResponse updateApiKey(UUID customerId, UUID keyId, UpdateApiKeyRequest request) {
+        log.info("Updating API key ID: {} for customerId: {}", keyId, customerId);
+        ApiKey apiKey = apiKeyRepository.findByIdAndCustomerId(keyId, customerId)
+                .orElseThrow(() -> new ResourceNotFoundException("API key not found with ID: " + keyId));
+
+        if (apiKey.getStatus() == ApiKeyStatus.TERMINATED) {
+            throw new IllegalArgumentException("Cannot update a revoked (TERMINATED) API key");
+        }
+
+        if (request.getAllowedIps() != null && !request.getAllowedIps().isBlank()) {
+            IpAddressMatcherUtil.validateAllowedIps(request.getAllowedIps());
+            apiKey.setAllowedIps(request.getAllowedIps().trim());
+        } else {
+            apiKey.setAllowedIps(null);
+        }
+
+        apiKey.setName(request.getName().trim());
+        apiKey.markUpdatedAt();
+        ApiKey saved = apiKeyRepository.save(apiKey);
+
+        apiKeyCacheService.evictById(keyId);
+        if (saved.getStatus() == ApiKeyStatus.ACTIVE) {
+            apiKeyCacheService.put(saved);
+        }
+        return EntityMapper.toApiKeyResponse(saved);
     }
 
     @Override

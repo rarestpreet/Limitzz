@@ -1,5 +1,6 @@
 package com.project.limiter.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -19,10 +20,25 @@ public class PageResponse<T> {
     private int pageSize;
     private long totalElements;
     private int totalPages;
+
+    @JsonProperty("isFirst")
     private boolean isFirst;
+
+    @JsonProperty("isLast")
     private boolean isLast;
+
     private boolean hasNext;
     private boolean hasPrevious;
+
+    @JsonProperty("first")
+    public boolean getFirst() {
+        return isFirst;
+    }
+
+    @JsonProperty("last")
+    public boolean getLast() {
+        return isLast;
+    }
 
     public static <T> PageResponse<T> from(Page<T> page) {
         return PageResponse.<T>builder()

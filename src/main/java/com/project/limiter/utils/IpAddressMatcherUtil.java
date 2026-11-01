@@ -48,4 +48,27 @@ public final class IpAddressMatcherUtil {
 
         return false;
     }
+
+    /**
+     * Validates that all entries in a comma-separated allowedIps string are valid IP or CIDR notations.
+     * Throws IllegalArgumentException if any entry cannot be parsed.
+     */
+    public static void validateAllowedIps(String allowedIps) {
+        if (allowedIps == null || allowedIps.isBlank()) {
+            return;
+        }
+
+        String[] rules = allowedIps.split(",");
+        for (String rule : rules) {
+            String trimmedRule = rule.trim();
+            if (trimmedRule.isEmpty()) {
+                continue;
+            }
+            try {
+                new IpAddressMatcher(trimmedRule);
+            } catch (Exception ex) {
+                throw new IllegalArgumentException("Invalid IP address or CIDR notation in allowedIps: '" + trimmedRule + "'");
+            }
+        }
+    }
 }

@@ -1,6 +1,7 @@
 package com.project.limiter.service;
 
 import com.project.limiter.dto.request.CreateApiKeyRequest;
+import com.project.limiter.dto.request.UpdateApiKeyRequest;
 import com.project.limiter.dto.response.ApiKeyCreatedResponse;
 import com.project.limiter.dto.response.ApiKeyResponse;
 import com.project.limiter.dto.response.PageResponse;
@@ -17,6 +18,8 @@ public interface ApiKeyService {
     PageResponse<ApiKeyResponse> getApiKeys(UUID customerId, ApiKeyStatus status, String search, Pageable pageable);
 
     ApiKeyResponse getApiKeyById(UUID customerId, UUID keyId);
+
+    ApiKeyResponse updateApiKey(UUID customerId, UUID keyId, UpdateApiKeyRequest request);
 
     ApiKeyResponse updateApiKeyStatus(UUID customerId, UUID keyId, ApiKeyStatus status);
 
