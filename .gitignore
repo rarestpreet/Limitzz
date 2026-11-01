@@ -38,11 +38,13 @@ target/
 
 ### Environment Variables ###
 .env
+.env.*
 
 ### VS Code ###
 .vscode/
 
-### Stitch Design Documents & Drafts ###
+### Documentation & Design Drafts ###
 docs/*
 !docs/assets/
 !docs/*.mermaid
+.agents

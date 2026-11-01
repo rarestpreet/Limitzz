@@ -1,9 +1,10 @@
 flowchart TD
-    Client[Customer Application]
+    Client[Customer Application / Browser]
 
-    subgraph API_Layer["API Layer"]
-        Gateway[API Gateway / Load Balancer]
-        AuthFilter["Auth Filter\n(validate API key, resolve customer+project)"]
+    subgraph API_Layer["API & Ingress Security Layer"]
+        Gateway[API Gateway / Reverse Proxy]
+        AuthLimiterFilter["AuthRateLimitingFilter\n(/auth/** IP flood & brute-force protection)"]
+        AuthFilter["Gateway Auth & Validation\n(validate API key, CIDR whitelist, expiration)"]
     end
 
     subgraph Core["Rate Limiter Core Service"]
@@ -18,18 +19,21 @@ flowchart TD
         LocalDegraded["Local best-effort counter\n(per-instance, approximate,\nonly used if FAIL_OPEN)"]
     end
 
-    subgraph HealthMonitor["Health Monitoring"]
-        Scheduler["Scheduler\npings Redis on interval"]
+    subgraph BackgroundSchedulers["Background Schedulers & Workers"]
+        Scheduler["Health Scheduler\n(pings Redis & DB on interval)"]
+        KeySweeper["ApiKeyExpirationSweeper\n(deactivates expired keys in DB & purges cache)"]
     end
 
-    subgraph Config_Layer["Config / Management APIs"]
-        AccountAPI["Account Service\n(customer, project, policy, api-key CRUD)"]
+    subgraph Config_Layer["Config / Management & Auth APIs"]
+        SecurityAPI["Security Service\n(/auth/register, login, OTP, reset)"]
+        AccountAPI["Account & Management Service\n(customer, project, policy, api-key CRUD)"]
     end
 
-    subgraph Storage
+    subgraph Storage["Persistent & High-Speed Storage"]
         Postgres[("PostgreSQL\nCustomer / Project / Policy / ApiKey")]
-        Redis[("Redis\nBuckets - atomic Lua ops")]
-        Cache["In-memory / local cache\n(policy config, short TTL)"]
+        Redis[("Redis\nBuckets, Sessions, Lockouts & Daily Quotas")]
+        KeyCache["ApiKeyCacheService\n(L1 in-memory + negative cache)"]
+        PolicyCache["PolicyCacheService\n(L1 in-memory policy cache)"]
     end
 
     subgraph Async["Async / Non-blocking Path"]
@@ -39,14 +43,25 @@ flowchart TD
         AnalyticsDB[("Analytics Store\ne.g. ClickHouse/Timescale")]
     end
 
-    Client -->|"API key + request context"| Gateway
+    Client -->|"/auth/** requests"| Gateway
+    Client -->|"API key + request context (/v1/check)"| Gateway
+    Client -->|"Management API calls (Bearer token)"| Gateway
+
+    Gateway --> AuthLimiterFilter
+    AuthLimiterFilter -->|"IP flood / lockout check"| Redis
+    AuthLimiterFilter -->|"allowed"| SecurityAPI
+    AuthLimiterFilter -.->|"reject: 429 flood / lockout"| Client
+
     Gateway --> AuthFilter
+    AuthFilter -->|"lookup key / negative cache"| KeyCache
+    KeyCache -.->|"cache miss"| Postgres
+    AuthFilter -->|"CIDR / IP whitelist validation"| AuthFilter
     AuthFilter -->|"validated"| Controller
-    AuthFilter -.->|"reject: invalid key"| Client
+    AuthFilter -.->|"reject: 401 invalid/expired or 403 IP block"| Client
 
     Controller --> PolicyResolver
-    PolicyResolver -->|"cache miss"| Postgres
-    PolicyResolver -->|"cache hit"| Cache
+    PolicyResolver -->|"cache hit"| PolicyCache
+    PolicyResolver -.->|"cache miss"| Postgres
     PolicyResolver --> KeyResolver
     KeyResolver --> CircuitBreaker
 
@@ -66,6 +81,9 @@ flowchart TD
     Scheduler -->|"health check"| Redis
     Scheduler -->|"flips state on failure/recovery"| CircuitBreaker
 
+    KeySweeper -->|"scan expired keys (every 60s)"| Postgres
+    KeySweeper -->|"evict expired keys"| KeyCache
+
     Controller -->|"decision response"| Client
 
     Controller -.->|"async event, non-blocking"| Queue
@@ -75,4 +93,7 @@ flowchart TD
     NotifyWorker -.-> Client
 
     AccountAPI --> Postgres
-    Client -->|"manage account/projects/policies/keys"| AccountAPI
+    AccountAPI -->|"evict / warm"| PolicyCache
+    AccountAPI -->|"evict / invalidate"| KeyCache
+    SecurityAPI --> Redis
+    SecurityAPI --> Postgres

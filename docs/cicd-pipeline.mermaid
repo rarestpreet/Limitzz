@@ -1,0 +1,91 @@
+flowchart TD
+    %% =========================================================================
+    %% LIMITZZ CI/CD RELEASE & DEPLOYMENT ARCHITECTURE
+    %% =========================================================================
+
+    subgraph Trigger ["1. Trigger & Gatekeeper"]
+        T1["GitHub Release Published<br/>(release: [published] / workflow_dispatch)"]
+    end
+
+    subgraph CI ["2. CI Build & Package (GitHub Hosted Runner)"]
+        B1["Checkout Source Code"]
+        B2["Setup JDK 21 Temurin (Maven Cache)"]
+        B3["Run `./mvnw clean package -DskipTests`<br/>(Compile & Artifact Verification)"]
+        B4["Docker Metadata Extraction<br/>(SemVer & `latest` tags)"]
+        B5["Docker Build & Push to GHCR<br/>`ghcr.io/rarestpreet/limitzz:${TAG}`"]
+    end
+
+    subgraph Transport ["3. Secure Transport Layer"]
+        S1["SCP Transfer to Amazon EC2<br/>Target: `/tmp/limitzz`<br/>(docker-compose.cloud.yml & prod.yml)"]
+        S2["SSH Command Execution via Appleboy Action<br/>Working Dir: `/tmp/limitzz`"]
+    end
+
+    subgraph Staging ["4. Ephemeral Staging & Credential Ingestion"]
+        E1["Ingest Secrets from GitHub Actions Vault<br/>Write `.env.cloud` & `.env.local`<br/>Apply `chmod 600` (Restricted Permissions)"]
+        E2["Docker Login to GHCR<br/>Pull Target Image: `limitzz:${IMAGE_TAG}`"]
+    end
+
+    subgraph Preflight ["5. Pre-Flight Cloud Dependency Probe"]
+        P1["Run `cloud-healthcheck` Container (Alpine)<br/>`docker compose -f docker-compose.cloud.yml run --rm`"]
+        P2{"Aiven PostgreSQL<br/>`pg_isready` Check"}
+        P3{"Redis Cloud<br/>`redis-cli ping` Check"}
+        P4["Cloud Dependencies Verified<br/>(CLOUD_REACHABLE = true)"]
+        P5["Cloud Dependencies Unreachable / Timeout<br/>(CLOUD_REACHABLE = false)"]
+    end
+
+    subgraph CloudDeploy ["6. Cloud Stack Deployment & Startup Tracking"]
+        C1["Start Backend Service<br/>`docker compose -f docker-compose.cloud.yml up -d backend`"]
+        C2["Actuator Health Polling Loop<br/>(Max 12 attempts x 5s = 60s)"]
+        C3["Grep Container Logs<br/>'Tomcat started on port 8081'"]
+        C4{"Query `/actuator/health`<br/>`status: UP`?"}
+        C5["Deployment Healthy<br/>(DEPLOYED_SUCCESSFULLY = true)"]
+        C6["Backend Failed or DOWN<br/>(DEPLOYED_SUCCESSFULLY = false)"]
+    end
+
+    subgraph Fallback ["7. Automated Resilient Fallback Layer (EC2 Local Stack)"]
+        F1["Dump Cloud Backend Failure Logs<br/>`docker logs --tail 50 limitzz-backend`"]
+        F2["Teardown Cloud Stack<br/>`docker compose -f docker-compose.cloud.yml down`"]
+        F3["Activate `.env.local` Credentials"]
+        F4{"Are local `limitzz-postgres`<br/>& `limitzz-redis` running?"}
+        F5["Restart Backend Only<br/>`up -d --no-deps backend`"]
+        F6["Start Full Local Stack<br/>`docker compose -f docker-compose.prod.yml up -d`"]
+        F7{"Local Actuator Health<br/>`/actuator/health` UP?"}
+        F8["Fallback Active & Healthy"]
+        F9["Critical Failure: Pipeline Abort (exit 1)"]
+    end
+
+    subgraph Cleanup ["8. Security Sanitization & Storage Hygiene"]
+        H1["Erase Sensitive Credential Files<br/>`rm -f .env .env.cloud .env.local`"]
+        H2["Remove Obsolete Release Images<br/>(Preserve only current `${IMAGE_TAG}` & `latest`)"]
+        H3["Docker Garbage Collection<br/>Prune dangling images, containers, networks, builder cache"]
+    end
+
+    %% Pipeline Flow Connections
+    T1 --> B1
+    B1 --> B2 --> B3 --> B4 --> B5
+    B5 --> S1 --> S2
+    S2 --> E1 --> E2
+    E2 --> P1
+    P1 --> P2
+    P2 -- Pass --> P3
+    P3 -- Pass --> P4
+    P2 -- Fail --> P5
+    P3 -- Fail --> P5
+
+    P4 --> C1 --> C2
+    C2 --> C3 --> C4
+    C4 -- "Yes (UP)" --> C5
+    C4 -- "No / Timeout" --> C6
+
+    P5 --> F1
+    C6 --> F1
+    F1 --> F2 --> F3 --> F4
+    F4 -- "Containers Up" --> F5 --> F7
+    F4 -- "Containers Down" --> F6 --> F7
+    F7 -- "UP" --> F8
+    F7 -- "Timeout" --> F9
+
+    C5 --> H1
+    F8 --> H1
+    F9 --> H1
+    H1 --> H2 --> H3

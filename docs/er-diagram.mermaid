@@ -9,6 +9,7 @@ erDiagram
         string email
         string password
         string status
+        string registrationFingerprint
         timestamp createdAt
         timestamp updatedAt
     }
@@ -39,10 +40,13 @@ erDiagram
     API_KEY {
         uuid id PK
         uuid customerId FK
+        string name
         string prefix
         string keyHash
         string usage
         string status
+        string allowedIps "CIDR / IP whitelist"
+        timestamp expiresAt
         timestamp lastUsedAt
         timestamp createdAt
         timestamp updatedAt

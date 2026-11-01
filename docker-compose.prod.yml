@@ -58,6 +58,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/limitzz_db
       DB_USERNAME: ${DB_USERNAME:-postgres}
       DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_URL: redis://redis:6379
       REDIS_HOST: redis
       REDIS_PORT: 6379
       SERVER_PORT: ${SERVER_PORT:-8081}

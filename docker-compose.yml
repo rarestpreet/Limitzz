@@ -59,6 +59,7 @@ services:
     environment:
       # Only override properties that must point to Docker service hostnames
       DB_URL: jdbc:postgresql://postgres:5432/limitzz_db
+      REDIS_URL: redis://redis:6379
       REDIS_HOST: redis
     depends_on:
       postgres:
