@@ -165,11 +165,6 @@ public class GlobalExceptionHandler {
             if (retryAfterSeconds > 0) {
                 headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSeconds));
             }
-            message = "%s (cooldown: %d ms, remaining: %d)".formatted(
-                    ex.getMessage(),
-                    decision.getCooldownPeriod(),
-                    decision.getRemaining()
-            );
         }
 
         ExceptionResponseDTO response = ExceptionResponseDTO.builder()
@@ -212,10 +207,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ExceptionResponseDTO> handleAccessDeniedException(AccessDeniedException ex) {
         log.warn("Access denied: {}", ex.getMessage());
+        String message = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : "Access denied: You do not have permission to access this resource";
         ExceptionResponseDTO response = ExceptionResponseDTO.builder()
                 .status(HttpStatus.FORBIDDEN.value())
                 .error("Forbidden")
-                .message("Access denied: You do not have permission to access this resource")
+                .message(message)
                 .timestamp(LocalDateTime.now())
                 .build();
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);

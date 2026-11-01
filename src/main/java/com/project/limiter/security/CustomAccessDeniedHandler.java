@@ -28,10 +28,14 @@ public class CustomAccessDeniedHandler implements AccessDeniedHandler {
                        AccessDeniedException accessDeniedException) throws IOException, ServletException {
         log.warn("Forbidden access attempt on URI {}: {}", request.getRequestURI(), accessDeniedException.getMessage());
 
+        String message = (accessDeniedException != null && accessDeniedException.getMessage() != null && !accessDeniedException.getMessage().isBlank())
+                ? accessDeniedException.getMessage()
+                : "Access denied: You do not have permission to access this resource";
+
         ExceptionResponseDTO responseDTO = ExceptionResponseDTO.builder()
                 .status(HttpStatus.FORBIDDEN.value())
                 .error("Forbidden")
-                .message("Access denied: You do not have permission to access this resource")
+                .message(message)
                 .timestamp(LocalDateTime.now())
                 .build();
 

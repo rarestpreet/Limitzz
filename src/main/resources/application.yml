@@ -1,5 +1,9 @@
 server:
   port: ${PORT:8080}
+  # Resolve the caller IP via Tomcat's RemoteIpValve: X-Forwarded-For is honoured only when the
+  # direct peer is a trusted proxy (private ranges by default; override with
+  # SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES when running behind a public CDN or load balancer).
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:native}
   tomcat:
     threads:
       max: ${TOMCAT_MAX_THREADS:800}

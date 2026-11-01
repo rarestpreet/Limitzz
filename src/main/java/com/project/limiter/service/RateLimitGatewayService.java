@@ -5,5 +5,5 @@ import com.project.limiter.dto.response.RateLimitGatewayDecision;
 
 public interface RateLimitGatewayService {
 
-    RateLimitGatewayDecision checkRateLimit(String rawApiKey, RateLimitCheckRequest request);
+    RateLimitGatewayDecision checkRateLimit(String rawApiKey, RateLimitCheckRequest request, String callerIp);
 }

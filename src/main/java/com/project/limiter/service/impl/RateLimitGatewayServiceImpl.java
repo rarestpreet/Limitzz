@@ -47,7 +47,7 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
 
     @Override
     @Transactional
-    public RateLimitGatewayDecision checkRateLimit(String rawApiKey, RateLimitCheckRequest request) {
+    public RateLimitGatewayDecision checkRateLimit(String rawApiKey, RateLimitCheckRequest request, String callerIp) {
         // 1. Authenticate API Key
         ApiKey apiKey = apiKeyService.validateApiKey(rawApiKey);
         if (apiKey == null) {
@@ -55,14 +55,14 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
             throw new BadCredentialsException("Invalid, expired, or inactive API key");
         }
 
-        // 1b. Enforce Granular IP Whitelist Restrictions (CIDR / IP filtering)
+        // 1b. Enforce IP whitelist against the calling server's address only. The body clientIp identifies
+        // the customer's end user and is caller-controlled, so it must never grant access to a stolen key.
         if (apiKey.getAllowedIps() != null && !apiKey.getAllowedIps().isBlank()) {
-            String clientIp = request.getClientIp();
-            if (!IpAddressMatcherUtil.matches(clientIp, apiKey.getAllowedIps())) {
-                log.warn("Access Denied: Client IP '{}' is not authorized by API key '{}' IP whitelist ({})",
-                        clientIp, apiKey.getPrefix(), apiKey.getAllowedIps());
+            if (callerIp == null || !IpAddressMatcherUtil.matches(callerIp, apiKey.getAllowedIps())) {
+                log.warn("Access Denied: Calling IP '{}' is not authorized by API key '{}' IP whitelist ({})",
+                        callerIp, apiKey.getPrefix(), apiKey.getAllowedIps());
                 throw new AccessDeniedException(
-                        "Client IP " + (clientIp != null ? clientIp : "unknown") + " is not authorized for this API key");
+                        "Calling IP " + (callerIp != null ? callerIp : "unknown") + " is not authorized for this API key");
             }
         }
 
