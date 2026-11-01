@@ -17,6 +17,12 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      minimum-idle: ${HIKARI_MIN_IDLE:5}
+      maximum-pool-size: ${HIKARI_MAX_POOL_SIZE:20}
+      idle-timeout: 300000
+      max-lifetime: 1800000
+      connection-timeout: 10000
 
   jpa:
     hibernate:
@@ -55,6 +61,9 @@ management:
   endpoint:
     health:
       show-details: when_authorized
+  health:
+    mail:
+      enabled: ${MANAGEMENT_HEALTH_MAIL_ENABLED:false}
 
 cors:
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
@@ -69,6 +78,17 @@ limitzz:
       lifetime-quota: ${LIMITZZ_LIMITS_LIFETIME_KEY_QUOTA:10000}
     guest:
       lifetime-quota: ${LIMITZZ_LIMITS_GUEST_LIFETIME_QUOTA:1000}
+  auth-rate-limit:
+    max-failed-logins-per-user: ${LIMITZZ_AUTH_MAX_FAILED_LOGINS_PER_USER:5}
+    max-failed-logins-per-ip: ${LIMITZZ_AUTH_MAX_FAILED_LOGINS_PER_IP:20}
+    login-window: ${LIMITZZ_AUTH_LOGIN_WINDOW:15m}
+    login-lockout-duration: ${LIMITZZ_AUTH_LOGIN_LOCKOUT_DURATION:15m}
+    max-otp-per-user: ${LIMITZZ_AUTH_MAX_OTP_PER_USER:3}
+    otp-user-window: ${LIMITZZ_AUTH_OTP_USER_WINDOW:15m}
+    max-otp-per-ip: ${LIMITZZ_AUTH_MAX_OTP_PER_IP:10}
+    otp-ip-window: ${LIMITZZ_AUTH_OTP_IP_WINDOW:1h}
+    max-auth-requests-per-minute-per-ip: ${LIMITZZ_AUTH_MAX_REQUESTS_PER_MIN_PER_IP:30}
+    flood-window: ${LIMITZZ_AUTH_FLOOD_WINDOW:1m}
 
 logging:
   pattern:

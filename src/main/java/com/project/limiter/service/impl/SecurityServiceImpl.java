@@ -13,6 +13,7 @@ import com.project.limiter.exception.UserNotFoundException;
 import com.project.limiter.model.Customer;
 import com.project.limiter.model.enums.CustomerAccountStatus;
 import com.project.limiter.repository.CustomerRepository;
+import com.project.limiter.service.AuthRateLimiterService;
 import com.project.limiter.service.EmailService;
 import com.project.limiter.service.SecurityService;
 import com.project.limiter.utils.EntityMapper;
@@ -36,6 +37,7 @@ public class SecurityServiceImpl implements SecurityService {
     private final RedisTemplate<String, Object> redisTemplate;
     private final EmailService emailService;
     private final PasswordEncoder passwordEncoder;
+    private final AuthRateLimiterService authRateLimiterService;
 
     private static final Duration SESSION_TTL = Duration.ofHours(4);
     private static final Duration OTP_TTL = Duration.ofMinutes(5);
@@ -79,18 +81,23 @@ public class SecurityServiceImpl implements SecurityService {
     }
 
     @Override
-    public LoginResponse login(LoginRequest request) {
-        log.info("Customer login attempt for email: {}", request.getEmail());
-        Customer customer = customerRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
+    public LoginResponse login(LoginRequest request, String clientIp) {
+        log.info("Customer login attempt for email: {} from ip: {}", request.getEmail(), clientIp);
 
-        if (customer.getStatus() != CustomerAccountStatus.ACTIVE) {
-            throw new BadCredentialsException("Account is not active");
-        }
+        // Pre-check brute-force lockout for user composite and client IP
+        authRateLimiterService.checkLoginAllowed(clientIp, request.getEmail());
 
-        if (!passwordEncoder.matches(request.getPassword(), customer.getPassword())) {
+        Customer customer = customerRepository.findByEmail(request.getEmail()).orElse(null);
+
+        if (customer == null || customer.getStatus() != CustomerAccountStatus.ACTIVE
+                || !passwordEncoder.matches(request.getPassword(), customer.getPassword())) {
+            // Record failure to update brute-force counters and trigger temporary lockouts
+            authRateLimiterService.recordLoginFailure(clientIp, request.getEmail());
             throw new BadCredentialsException("Invalid email or password");
         }
+
+        // On successful authentication, clear any prior accumulated failure counter
+        authRateLimiterService.recordLoginSuccess(clientIp, request.getEmail());
 
         String token = UUID.randomUUID().toString();
         String sessionKey = "session:" + token;
@@ -106,7 +113,16 @@ public class SecurityServiceImpl implements SecurityService {
 
     @Override
     public void generatePasswordOtp(OtpRequestDto request) {
-        log.info("Generating password reset OTP for email: {}", request.getEmail());
+        generatePasswordOtp(request, "unknown");
+    }
+
+    @Override
+    public void generatePasswordOtp(OtpRequestDto request, String clientIp) {
+        log.info("Generating password reset OTP for email: {} from ip: {}", request.getEmail(), clientIp);
+
+        // Throttles OTP generation volume per user and per IP to block email bombing
+        authRateLimiterService.checkAndRecordOtpRequest(clientIp, request.getEmail());
+
         Customer customer = customerRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new UserNotFoundException("Customer not found with email: " + request.getEmail()));
 

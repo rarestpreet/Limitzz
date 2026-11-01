@@ -13,9 +13,11 @@ public interface SecurityService {
 
     CustomerResponse register(RegisterRequest request, String clientIp);
 
-    LoginResponse login(LoginRequest request);
+    LoginResponse login(LoginRequest request, String clientIp);
 
     void generatePasswordOtp(OtpRequestDto request);
+
+    void generatePasswordOtp(OtpRequestDto request, String clientIp);
 
     void resetPassword(PasswordResetRequest request);
 

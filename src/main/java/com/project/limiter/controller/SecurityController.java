@@ -39,14 +39,20 @@ public class SecurityController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        LoginResponse response = securityService.login(request);
+    public ResponseEntity<LoginResponse> login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest servletRequest) {
+        String clientIp = ClientIpUtil.extractClientIp(servletRequest);
+        LoginResponse response = securityService.login(request, clientIp);
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/password-otp-generate")
-    public ResponseEntity<String> generatePasswordOtp(@Valid @RequestBody OtpRequestDto request) {
-        securityService.generatePasswordOtp(request);
+    public ResponseEntity<String> generatePasswordOtp(
+            @Valid @RequestBody OtpRequestDto request,
+            HttpServletRequest servletRequest) {
+        String clientIp = ClientIpUtil.extractClientIp(servletRequest);
+        securityService.generatePasswordOtp(request, clientIp);
         return ResponseEntity.ok("OTP sent successfully to email");
     }
 

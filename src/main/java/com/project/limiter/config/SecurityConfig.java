@@ -1,5 +1,6 @@
 package com.project.limiter.config;
 
+import com.project.limiter.security.AuthRateLimitingFilter;
 import com.project.limiter.security.CustomAccessDeniedHandler;
 import com.project.limiter.security.CustomAuthenticationEntryPoint;
 import com.project.limiter.security.SessionAuthenticationFilter;
@@ -24,6 +25,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+        private final AuthRateLimitingFilter authRateLimitingFilter;
         private final SessionAuthenticationFilter sessionAuthenticationFilter;
         private final CustomAuthenticationEntryPoint customAuthenticationEntryPoint;
         private final CustomAccessDeniedHandler customAccessDeniedHandler;
@@ -72,6 +74,8 @@ public class SecurityConfig {
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                                                 .anyRequest().authenticated())
+                                .addFilterBefore(authRateLimitingFilter,
+                                                UsernamePasswordAuthenticationFilter.class)
                                 .addFilterBefore(sessionAuthenticationFilter,
                                                 UsernamePasswordAuthenticationFilter.class);
 
