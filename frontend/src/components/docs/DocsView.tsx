@@ -273,8 +273,9 @@ export const DocsView: React.FC<DocsViewProps> = ({ onNavigate }) => {
             <Table
               head={['Action', 'How']}
               rows={[
-                ['Create', 'Key Studio → New key. Give it a name that says where it’s used, e.g. checkout-service (prod). Optionally set an expiry and allowed client IPs.'],
+                ['Create', 'Key Studio → New key. Give it a name that says where it’s used, e.g. checkout-service (prod). Optionally set an expiry and the server IPs allowed to use it.'],
                 ['Copy', 'The full key is displayed once, right after creation. If you lose it, revoke it and create a new one.'],
+                ['Edit', 'The pencil button changes a key’s name and allowed server IPs. Changes apply from the next check; expiry is fixed at creation.'],
                 ['Expire', 'Pick 30, 60 or 90 days or a custom date. Once a key expires, checks with it fail with 401 and it can’t be turned back on; create a new key instead.'],
                 ['Deactivate', 'The power button pauses a key. Checks with it fail with 401 until you turn it back on.'],
                 ['Revoke', 'The bin button deletes a key permanently. Use it when a key leaks or a service is retired.'],
@@ -293,17 +294,26 @@ export const DocsView: React.FC<DocsViewProps> = ({ onNavigate }) => {
               active keys once they’re switched off.
             </p>
 
-            <h3 className="field-label !text-[#f2efe9] mt-2">Allowed client IPs</h3>
+            <h3 className="field-label !text-[#f2efe9] mt-2">Allowed server IPs</h3>
             <p>
-              You can restrict a key to a list of IPv4 / IPv6 addresses and CIDR blocks, e.g.{' '}
-              <C>203.0.113.7, 10.0.0.0/16, 2001:db8::/32</C>. The list is matched against the <C>clientIp</C> you send in each
-              check: a check whose <C>clientIp</C> is outside the list, or that has no <C>clientIp</C>, is answered with{' '}
-              <C>403 Forbidden</C>. Leave the list empty to allow any IP.
+              You can lock a key to the servers allowed to use it: a list of IPv4 / IPv6 addresses and CIDR blocks, e.g.{' '}
+              <C>203.0.113.7, 198.51.100.0/24, 2001:db8::/32</C>. Limitzz compares the list with the IP address of the server
+              that calls <C>/v1/check</C>. A check from any other address is answered with <C>403 Forbidden</C>, so a leaked
+              key is useless outside your infrastructure. Leave the list empty to allow any IP.
             </p>
+            <Table
+              head={['Your setup', 'What to allow']}
+              rows={[
+                ['Single server or VM', 'Its public IP.'],
+                ['Cloud NAT gateway / fixed egress', 'The NAT gateway’s public IP(s).'],
+                ['Kubernetes cluster', 'The cluster’s egress IPs (or the NAT in front of the nodes).'],
+                ['Serverless or changing IPs', 'Leave the list empty; IPs aren’t stable enough to allow-list.'],
+              ]}
+            />
             <Callout>
-              Behind a proxy, load balancer or Kubernetes ingress, make sure the <C>clientIp</C> you send is the real client
-              address (the first entry of <C>X-Forwarded-For</C>), not the proxy’s, or every check will be compared against the
-              wrong IP.
+              The <C>clientIp</C> field in the request body has nothing to do with this list: it identifies <em>your</em> user
+              for per-IP policies, and changing it can’t unlock a restricted key. Limitzz works out the calling server’s
+              address itself, so you don’t need to send anything extra.
             </Callout>
           </DocSection>
 
@@ -436,9 +446,9 @@ Retry-After: 1
                 [
                   '403',
                   <>
-                    <C>"error": "Forbidden"</C>: the <C>clientIp</C> isn’t in the key’s allowed IPs.
+                    <C>"error": "Forbidden"</C>: the server calling Limitzz isn’t in the key’s allowed IPs (the message names its IP).
                   </>,
-                  'Send the real client IP, or add it to the key’s allowed list.',
+                  'Call from an allowed server, or add that server’s public / egress IP to the key.',
                 ],
                 ['404', 'No active policy for this endpoint.', 'Create or activate a policy, or fix the endpoint string.'],
                 ['5xx', 'Something went wrong on our side.', 'Apply your outage choice and retry later.'],
@@ -452,8 +462,9 @@ Retry-After: 1
             <Callout>
               <C>429</C> is about <em>your</em> users: pass it on to them. <C>403 Quota Exceeded</C> is about <em>your</em> Limitzz
               plan: don’t forward it to your users; log it and apply your outage choice (let requests through, or reject them)
-              until the quota resets. A <C>403 Forbidden</C> for an IP outside the allowed list is a real rejection: return 403 to
-              that caller. Treat any other non-200 like an outage.
+              until the quota resets. A <C>403 Forbidden</C> means the key is being used from a server that isn’t on its allowed
+              list: a misconfiguration or a leaked key, so alert on it rather than passing it to users. Treat any other non-200
+              like an outage.
             </Callout>
           </DocSection>
 
@@ -527,7 +538,7 @@ Retry-After: 1
                 ['Policies', 'Sample policies only', 'Your own projects and policies'],
                 ['Test console run size', 'Up to 50 requests', 'Up to 500 requests'],
                 ['Daily reset', '-', '00:00 UTC'],
-                ['Key options', '-', 'Optional expiry and allowed client IPs per key'],
+                ['Key options', '-', 'Optional expiry and allowed server IPs per key'],
               ]}
             />
 
@@ -612,7 +623,7 @@ Retry-After: 1
                   <dt className="text-[#f43f5e]">429</dt>
                   <dd className="text-[#c9c4bd]">limited, send Retry-After</dd>
                   <dt className="text-[#ff5a36]">403</dt>
-                  <dd className="text-[#c9c4bd]">quota used up, or IP not allowed</dd>
+                  <dd className="text-[#c9c4bd]">quota used up, or calling server not allowed</dd>
                   <dt className="text-[#77716c]">other</dt>
                   <dd className="text-[#c9c4bd]">apply outage choice</dd>
                 </div>

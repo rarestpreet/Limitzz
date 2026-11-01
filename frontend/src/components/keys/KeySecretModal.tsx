@@ -85,7 +85,7 @@ export const KeySecretModal: React.FC<KeySecretModalProps> = ({ keyData, onClose
             </dd>
           </div>
           <div className="px-3 py-2.5 min-w-0">
-            <dt className="field-label">Allowed client IPs</dt>
+            <dt className="field-label">Allowed server IPs</dt>
             <dd className="mt-1 font-mono text-[#f2efe9] break-words">{keyData.allowedIps || 'Any IP'}</dd>
           </div>
         </dl>
