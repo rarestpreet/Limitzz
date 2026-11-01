@@ -1,8 +1,15 @@
 import { apiFetch } from './client';
-import { ApiKey, ApiKeyCreatedResponse, ApiKeyStatus, CreateApiKeyRequest } from '../types/apiKey';
+import { ApiKey, ApiKeyCreatedResponse, ApiKeyQuery, ApiKeyStatus, CreateApiKeyRequest } from '../types/apiKey';
+import { PageParams, PageResponse, toQuery } from '../types/pagination';
 
-export async function fetchApiKeys(): Promise<ApiKey[]> {
-  return apiFetch<ApiKey[]>('/api-keys');
+export async function fetchApiKeys(params: ApiKeyQuery & PageParams = {}): Promise<PageResponse<ApiKey>> {
+  return apiFetch<PageResponse<ApiKey>>(`/api-keys${toQuery(params)}`);
+}
+
+/** Number of keys with the given status, without downloading them. */
+export async function countApiKeys(status: ApiKeyStatus): Promise<number> {
+  const page = await fetchApiKeys({ status, size: 1 });
+  return page.totalElements;
 }
 
 export async function createApiKey(payload: CreateApiKeyRequest): Promise<ApiKeyCreatedResponse> {

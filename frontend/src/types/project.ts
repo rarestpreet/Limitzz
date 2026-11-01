@@ -17,3 +17,9 @@ export interface UpdateProjectRequest {
   name: string;
   status: ProjectStatus;
 }
+
+export interface ProjectQuery {
+  status?: ProjectStatus;
+  /** Partial match on project name. */
+  name?: string;
+}

@@ -1,8 +1,17 @@
 import { apiFetch } from './client';
-import { CreatePolicyRequest, Policy, PolicyStatus, UpdatePolicyRequest } from '../types/policy';
+import { CreatePolicyRequest, Policy, PolicyQuery, PolicyStatus, UpdatePolicyRequest } from '../types/policy';
+import { PageParams, PageResponse, toQuery } from '../types/pagination';
 
-export async function fetchPoliciesByProject(projectId: string): Promise<Policy[]> {
-  return apiFetch<Policy[]>(`/projects/${projectId}/policies`);
+export async function fetchPoliciesByProject(
+  projectId: string,
+  params: Omit<PolicyQuery, 'projectId'> & PageParams = {}
+): Promise<PageResponse<Policy>> {
+  return apiFetch<PageResponse<Policy>>(`/projects/${projectId}/policies${toQuery(params)}`);
+}
+
+/** Policies across all of the customer's projects. */
+export async function fetchPolicies(params: PolicyQuery & PageParams = {}): Promise<PageResponse<Policy>> {
+  return apiFetch<PageResponse<Policy>>(`/policies${toQuery(params)}`);
 }
 
 export async function fetchPolicyById(policyId: string): Promise<Policy> {

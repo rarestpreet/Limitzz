@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { testRateLimitDirect, trialRateLimitCheck, fetchDemoPolicies } from '../../api/gateway';
 import { createApiKey } from '../../api/apiKeys';
-import { fetchProjects } from '../../api/projects';
-import { fetchPoliciesByProject } from '../../api/policies';
+import { fetchPolicies } from '../../api/policies';
+import { MAX_PAGE_SIZE } from '../../types/pagination';
 import { DecisionResult, TestRateLimitRequest, TrialRateLimitRequest } from '../../types/gateway';
 import { Policy } from '../../types/policy';
 import { useAuth } from '../../context/AuthContext';
@@ -175,13 +175,9 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
     }
     async function loadUserPolicies() {
       try {
-        const projects = await fetchProjects();
-        const allPolicies: Policy[] = [];
-        for (const proj of projects) {
-          const pols = await fetchPoliciesByProject(proj.id);
-          allPolicies.push(...pols);
-        }
-        setUserPolicies(allPolicies);
+        // One request across all projects; only active policies are worth testing
+        const page = await fetchPolicies({ status: 'ACTIVE', size: MAX_PAGE_SIZE, sort: 'name,asc' });
+        setUserPolicies(page.content);
       } catch (err) {
         console.warn('Could not fetch user policies:', err);
       }
@@ -766,7 +762,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
                 placeholder={isAuthenticated ? 'Paste an API key, or leave empty to use your session' : 'Paste your API key (limitzz_…)'}
                 value={trialApiKey}
                 onChange={e => setTrialApiKey(e.target.value)}
-                className="field font-mono pl-9"
+                className="field font-mono !pl-9"
               />
             </div>
             {trialApiKey && (

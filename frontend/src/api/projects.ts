@@ -1,8 +1,9 @@
 import { apiFetch } from './client';
-import { CreateProjectRequest, Project, UpdateProjectRequest } from '../types/project';
+import { CreateProjectRequest, Project, ProjectQuery, UpdateProjectRequest } from '../types/project';
+import { PageParams, PageResponse, toQuery } from '../types/pagination';
 
-export async function fetchProjects(): Promise<Project[]> {
-  return apiFetch<Project[]>('/projects');
+export async function fetchProjects(params: ProjectQuery & PageParams = {}): Promise<PageResponse<Project>> {
+  return apiFetch<PageResponse<Project>>(`/projects${toQuery(params)}`);
 }
 
 export async function fetchProjectById(projectId: string): Promise<Project> {

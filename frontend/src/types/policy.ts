@@ -57,3 +57,11 @@ export interface UpdatePolicyRequest {
   failMode: FailMode;
   status: PolicyStatus;
 }
+
+export interface PolicyQuery {
+  projectId?: string;
+  status?: PolicyStatus;
+  algorithmType?: AlgorithmType;
+  /** Partial match on endpoint path. */
+  endpoint?: string;
+}

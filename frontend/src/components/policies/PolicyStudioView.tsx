@@ -1,21 +1,43 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { fetchProjects } from '../../api/projects';
 import { fetchPoliciesByProject, updatePolicyStatus, deletePolicy } from '../../api/policies';
 import { Project } from '../../types/project';
-import { Policy, PolicyStatus } from '../../types/policy';
+import { AlgorithmType, Policy, PolicyStatus } from '../../types/policy';
+import { MAX_PAGE_SIZE, PageResponse } from '../../types/pagination';
 import { CreateProjectModal } from './CreateProjectModal';
 import { PolicyBuilderModal } from './PolicyBuilderModal';
 import { EditPolicyModal } from './EditPolicyModal';
 import { PolicyCodeSnippetModal } from './PolicyCodeSnippetModal';
 import { formatKeyStrategyLabel, KEY_STRATEGY_DETAILS } from '../../utils/keyStrategy';
-import { FolderPlus, Plus, Trash2, Power, RotateCw, AlertCircle, Edit3, Code2 } from 'lucide-react';
+import { FolderPlus, Plus, Trash2, Power, RotateCw, AlertCircle, Edit3, Code2, Search, X } from 'lucide-react';
 import { SectionHead } from '../fx/SectionHead';
+import { Pagination } from '../ui/Pagination';
+import { useDebouncedValue } from '../../hooks/useTimers';
 import { FAIL_MODE_LABEL, LIMIT_TYPE_LABEL, summarizeLimit } from '../../utils/policyFormat';
+
+const STATUS_FILTERS: { value: '' | PolicyStatus; label: string }[] = [
+  { value: '', label: 'All' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'INACTIVE', label: 'Inactive' },
+];
+
+const TYPE_FILTERS: { value: '' | AlgorithmType; label: string }[] = [
+  { value: '', label: 'Any type' },
+  { value: 'TOKEN_BUCKET', label: LIMIT_TYPE_LABEL.TOKEN_BUCKET },
+  { value: 'ANCHORED_WINDOW', label: LIMIT_TYPE_LABEL.ANCHORED_WINDOW },
+];
 
 export const PolicyStudioView: React.FC = () => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
-  const [policies, setPolicies] = useState<Policy[]>([]);
+
+  const [pageData, setPageData] = useState<PageResponse<Policy> | null>(null);
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState(5);
+  const [endpointInput, setEndpointInput] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'' | PolicyStatus>('');
+  const [typeFilter, setTypeFilter] = useState<'' | AlgorithmType>('');
+  const endpointSearch = useDebouncedValue(endpointInput.trim(), 300);
 
   const [loadingProjects, setLoadingProjects] = useState<boolean>(true);
   const [loadingPolicies, setLoadingPolicies] = useState<boolean>(false);
@@ -26,62 +48,102 @@ export const PolicyStudioView: React.FC = () => {
   const [editingPolicy, setEditingPolicy] = useState<Policy | null>(null);
   const [selectedSnippetPolicy, setSelectedSnippetPolicy] = useState<Policy | null>(null);
 
-  // Load projects
-  const loadProjects = async () => {
+  const policies = pageData?.content ?? [];
+  const filtering = Boolean(endpointSearch || statusFilter || typeFilter);
+  const requestId = useRef(0);
+
+  // Projects feed the picker, so load them all at once (deleted projects are hidden)
+  const loadProjects = useCallback(async () => {
     setLoadingProjects(true);
     setError(null);
     try {
-      const data = await fetchProjects();
-      setProjects(data);
-      if (data.length > 0) {
-        // preserve or select first
-        setSelectedProject(prev => prev && data.some(p => p.id === prev.id) ? prev : data[0]);
-      } else {
-        setSelectedProject(null);
-      }
+      const data = await fetchProjects({ size: MAX_PAGE_SIZE, sort: 'name,asc' });
+      const visible = data.content.filter(p => p.status !== 'TERMINATED');
+      setProjects(visible);
+      setSelectedProject(prev => {
+        const kept = prev && visible.find(p => p.id === prev.id);
+        return kept || visible[0] || null;
+      });
     } catch (err: any) {
       setError(err.message || 'Failed to load projects');
     } finally {
       setLoadingProjects(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadProjects();
-  }, []);
+  }, [loadProjects]);
 
-  // Load policies whenever selectedProject changes
-  useEffect(() => {
+  const loadPolicies = useCallback(async () => {
     if (!selectedProject) {
-      setPolicies([]);
+      setPageData(null);
       return;
     }
-
-    const loadPolicies = async () => {
-      setLoadingPolicies(true);
-      setError(null);
-      try {
-        const data = await fetchPoliciesByProject(selectedProject.id);
-        setPolicies(data);
-      } catch (err: any) {
-        setError(err.message || 'Failed to load policies for selected project');
-      } finally {
-        setLoadingPolicies(false);
+    const id = ++requestId.current;
+    setLoadingPolicies(true);
+    setError(null);
+    try {
+      const data = await fetchPoliciesByProject(selectedProject.id, {
+        page,
+        size,
+        endpoint: endpointSearch || undefined,
+        status: statusFilter || undefined,
+        algorithmType: typeFilter || undefined,
+      });
+      if (id !== requestId.current) return; // superseded by a newer request
+      // A delete can empty the last page; step back instead of showing an empty table
+      if (data.content.length === 0 && page > 0) {
+        setPage(page - 1);
+        return;
       }
-    };
+      setPageData(data);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load policies for selected project');
+    } finally {
+      if (id === requestId.current) setLoadingPolicies(false);
+    }
+  }, [selectedProject, page, size, endpointSearch, statusFilter, typeFilter]);
 
+  useEffect(() => {
     loadPolicies();
-  }, [selectedProject]);
+  }, [loadPolicies]);
+
+  // A new endpoint search starts from the first page (other filters reset it directly)
+  useEffect(() => {
+    setPage(0);
+  }, [endpointSearch]);
+
+  const resetTo = <T,>(setter: (v: T) => void) => (value: T) => {
+    setter(value);
+    setPage(0);
+  };
+  const changeStatusFilter = resetTo(setStatusFilter);
+  const changeTypeFilter = resetTo(setTypeFilter);
+  const changeSize = resetTo(setSize);
+  const changeProject = resetTo(setSelectedProject);
+
+  const clearFilters = () => {
+    setEndpointInput('');
+    setStatusFilter('');
+    setTypeFilter('');
+    setPage(0);
+  };
+
+  /** After a create/update/delete: refresh the table and the project's policy count. */
+  const refreshAfterChange = () => {
+    loadPolicies();
+    loadProjects();
+  };
 
   const handleStatusToggle = async (policy: Policy) => {
     const nextStatus: PolicyStatus = policy.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    setError(null);
     try {
       await updatePolicyStatus(policy.id, nextStatus);
-      setPolicies(prev =>
-        prev.map(p => (p.id === policy.id ? { ...p, status: nextStatus } : p))
-      );
+      loadPolicies();
     } catch (err: any) {
-      alert(`Could not toggle policy status: ${err.message}`);
+      setError(`Could not ${nextStatus === 'ACTIVE' ? 'activate' : 'deactivate'} “${policy.name}”: ${err.message}`);
     }
   };
 
@@ -89,11 +151,12 @@ export const PolicyStudioView: React.FC = () => {
     if (!window.confirm(`Are you sure you want to delete policy "${policyName}"?`)) {
       return;
     }
+    setError(null);
     try {
       await deletePolicy(policyId);
-      setPolicies(prev => prev.filter(p => p.id !== policyId));
+      refreshAfterChange();
     } catch (err: any) {
-      alert(`Could not delete policy: ${err.message}`);
+      setError(`Could not delete “${policyName}”: ${err.message}`);
     }
   };
 
@@ -139,9 +202,12 @@ export const PolicyStudioView: React.FC = () => {
       </div>
 
       {error && (
-        <div className="p-4 border-l-2 border-[#f43f5e] bg-[#93000a]/15 text-xs text-[#ffdad6] flex items-center gap-2">
+        <div className="p-4 border-l-2 border-[#f43f5e] bg-[#93000a]/15 text-xs text-[#ffdad6] flex items-center gap-2" role="alert">
           <AlertCircle className="w-4 h-4 text-[#f43f5e] shrink-0" />
-          <span>{error}</span>
+          <span className="flex-1">{error}</span>
+          <button onClick={() => setError(null)} className="text-[#f43f5e] hover:opacity-80" aria-label="Dismiss">
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -158,7 +224,7 @@ export const PolicyStudioView: React.FC = () => {
               value={selectedProject?.id || ''}
               onChange={e => {
                 const found = projects.find(p => p.id === e.target.value);
-                if (found) setSelectedProject(found);
+                if (found) changeProject(found);
               }}
               className="field font-semibold max-w-md"
             >
@@ -191,18 +257,66 @@ export const PolicyStudioView: React.FC = () => {
 
       {/* Policy register */}
       <div className="panel">
-        <div className="px-5 py-3 border-b border-white/[0.1] flex items-center justify-between">
+        <div className="px-5 py-3 border-b border-white/[0.1] flex flex-wrap items-center justify-between gap-3">
           <span className="field-label">Policies</span>
-          <span className="font-mono text-[11px] text-[#77716c]">{policies.length} policy(ies)</span>
+          {selectedProject && (
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#77716c] pointer-events-none" />
+                <input
+                  type="search"
+                  value={endpointInput}
+                  onChange={e => setEndpointInput(e.target.value)}
+                  placeholder="Search endpoint"
+                  aria-label="Search policies by endpoint"
+                  className="field !py-1.5 !pl-8 !w-52 font-mono text-xs"
+                />
+              </div>
+              <select
+                value={typeFilter}
+                onChange={e => changeTypeFilter(e.target.value as '' | AlgorithmType)}
+                aria-label="Filter by limit type"
+                className="field !py-1.5 !w-auto font-mono text-xs"
+              >
+                {TYPE_FILTERS.map(f => (
+                  <option key={f.label} value={f.value}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+              <div className="flex border-t border-l border-white/[0.12]" role="radiogroup" aria-label="Filter by status">
+                {STATUS_FILTERS.map(f => (
+                  <button
+                    key={f.label}
+                    role="radio"
+                    aria-checked={statusFilter === f.value}
+                    onClick={() => changeStatusFilter(f.value)}
+                    className={`px-2.5 py-1.5 border-r border-b border-white/[0.12] font-mono text-[11px] transition-colors ${
+                      statusFilter === f.value ? 'bg-white/[0.08] text-[#f2efe9] shadow-[inset_0_-2px_0_0_#ef233c]' : 'text-[#8f8a85] hover:text-[#f2efe9]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
-        {loadingPolicies ? (
+        {loadingPolicies && !pageData ? (
           <div className="p-12 flex items-center justify-center gap-3 text-[#8f8a85]">
             <RotateCw className="w-4 h-4 animate-spin text-[#ef233c]" />
             <span className="text-xs font-mono">Loading policies…</span>
           </div>
         ) : !selectedProject ? (
           <div className="p-12 text-sm text-[#8f8a85]">Create or select a project to manage its policies.</div>
+        ) : policies.length === 0 && filtering ? (
+          <div className="p-12 text-sm text-[#8f8a85]">
+            No policies match these filters.{' '}
+            <button className="text-[#ff5a36] underline underline-offset-2" onClick={clearFilters}>
+              Clear filters
+            </button>
+          </div>
         ) : policies.length === 0 ? (
           <div className="p-12 flex flex-col items-start gap-4 max-w-md">
             <span className="font-[family-name:var(--font-jp)] text-4xl text-[#ef233c]">空</span>
@@ -216,7 +330,7 @@ export const PolicyStudioView: React.FC = () => {
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className={`overflow-x-auto transition-opacity ${loadingPolicies ? 'opacity-50' : ''}`} aria-busy={loadingPolicies}>
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-white/[0.1] field-label">
@@ -298,6 +412,18 @@ export const PolicyStudioView: React.FC = () => {
             </table>
           </div>
         )}
+
+        {selectedProject && pageData && pageData.totalElements > 0 && (
+          <Pagination
+            page={pageData.pageNumber}
+            size={size}
+            totalPages={pageData.totalPages}
+            totalElements={pageData.totalElements}
+            onPageChange={setPage}
+            onSizeChange={changeSize}
+            disabled={loadingPolicies}
+          />
+        )}
       </div>
 
       {/* Project & Policy Modals */}
@@ -306,7 +432,7 @@ export const PolicyStudioView: React.FC = () => {
         onClose={() => setCreateProjectModalOpen(false)}
         onProjectCreated={newProj => {
           setProjects(prev => [newProj, ...prev]);
-          setSelectedProject(newProj);
+          changeProject(newProj);
         }}
       />
 
@@ -316,9 +442,7 @@ export const PolicyStudioView: React.FC = () => {
           projectId={selectedProject.id}
           projectName={selectedProject.name}
           onClose={() => setCreatePolicyModalOpen(false)}
-          onPolicyCreated={newPol => {
-            setPolicies(prev => [newPol, ...prev]);
-          }}
+          onPolicyCreated={() => refreshAfterChange()}
         />
       )}
 
@@ -328,9 +452,9 @@ export const PolicyStudioView: React.FC = () => {
           policy={editingPolicy}
           projectName={selectedProject.name}
           onClose={() => setEditingPolicy(null)}
-          onPolicyUpdated={updated => {
-            setPolicies(prev => prev.map(p => (p.id === updated.id ? updated : p)));
+          onPolicyUpdated={() => {
             setEditingPolicy(null);
+            loadPolicies();
           }}
         />
       )}

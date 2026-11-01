@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Policy } from '../../types/policy';
 import { ApiKey } from '../../types/apiKey';
 import { fetchApiKeys } from '../../api/apiKeys';
+import { MAX_PAGE_SIZE } from '../../types/pagination';
 import { 
   generateJavaScriptSnippet, 
   generateJavaSnippet, 
@@ -53,9 +54,9 @@ export const PolicyCodeSnippetModal: React.FC<PolicyCodeSnippetModalProps> = ({
   // Load tenant's active API keys on mount/open
   useEffect(() => {
     if (isOpen) {
-      fetchApiKeys()
-        .then(keys => {
-          const activeKeys = keys.filter(k => k.status === 'ACTIVE');
+      fetchApiKeys({ status: 'ACTIVE', size: MAX_PAGE_SIZE })
+        .then(page => {
+          const activeKeys = page.content.filter(k => !k.isExpired);
           setApiKeys(activeKeys);
           if (activeKeys.length > 0) {
             // Mask or use prefix + truncated
