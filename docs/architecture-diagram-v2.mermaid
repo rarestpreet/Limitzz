@@ -1,8 +1,11 @@
 flowchart TD
     Client[Customer Application / Browser]
 
+    subgraph Ingress["Ingress & Blue-Green Traffic Routing"]
+        Nginx["Nginx Reverse Proxy\n(Active upstream: Blue 8081 / Green 8082)"]
+    end
+
     subgraph API_Layer["API & Ingress Security Layer"]
-        Gateway[API Gateway / Reverse Proxy]
         AuthLimiterFilter["AuthRateLimitingFilter\n(/auth/** IP flood & brute-force protection)"]
         AuthFilter["Gateway Auth & Validation\n(validate API key, CIDR whitelist, expiration)"]
     end
@@ -22,6 +25,7 @@ flowchart TD
     subgraph BackgroundSchedulers["Background Schedulers & Workers"]
         Scheduler["Health Scheduler\n(pings Redis & DB on interval)"]
         KeySweeper["ApiKeyExpirationSweeper\n(deactivates expired keys in DB & purges cache)"]
+        DbSync["limitzz-db-sync sidecar\n(mirror-loop every 60s; deploy-time reconcile)"]
     end
 
     subgraph Config_Layer["Config / Management & Auth APIs"]
@@ -30,8 +34,10 @@ flowchart TD
     end
 
     subgraph Storage["Persistent & High-Speed Storage"]
-        Postgres[("PostgreSQL\nCustomer / Project / Policy / ApiKey")]
-        Redis[("Redis\nBuckets, Sessions, Lockouts & Daily Quotas")]
+        Postgres[("Active PostgreSQL\n(Supabase direct over IPv6, or EC2 on fail-over)\nCustomer / Project / Policy / ApiKey")]
+        StandbyPostgres[("Standby PostgreSQL\n(the other of Supabase / EC2)")]
+        SnapshotStore[("EC2 Snapshot Store\n/var/lib/limitzz/snapshots\n(gzipped SQL, history + active-db state)")]
+        Redis[("Redis (cloud, or EC2 when cloud Redis is down)\nBuckets, Sessions, Lockouts & Daily Quotas")]
         KeyCache["ApiKeyCacheService\n(L1 in-memory + negative cache)"]
         PolicyCache["PolicyCacheService\n(L1 in-memory policy cache)"]
     end
@@ -43,16 +49,16 @@ flowchart TD
         AnalyticsDB[("Analytics Store\ne.g. ClickHouse/Timescale")]
     end
 
-    Client -->|"/auth/** requests"| Gateway
-    Client -->|"API key + request context (/v1/check)"| Gateway
-    Client -->|"Management API calls (Bearer token)"| Gateway
+    Client -->|"/auth/** requests"| Nginx
+    Client -->|"API key + request context (/v1/check)"| Nginx
+    Client -->|"Management API calls (Bearer token)"| Nginx
 
-    Gateway --> AuthLimiterFilter
+    Nginx --> AuthLimiterFilter
     AuthLimiterFilter -->|"IP flood / lockout check"| Redis
     AuthLimiterFilter -->|"allowed"| SecurityAPI
     AuthLimiterFilter -.->|"reject: 429 flood / lockout"| Client
 
-    Gateway --> AuthFilter
+    Nginx --> AuthFilter
     AuthFilter -->|"lookup key / negative cache"| KeyCache
     KeyCache -.->|"cache miss"| Postgres
     AuthFilter -->|"CIDR / IP whitelist validation"| AuthFilter
@@ -97,3 +103,8 @@ flowchart TD
     AccountAPI -->|"evict / invalidate"| KeyCache
     SecurityAPI --> Redis
     SecurityAPI --> Postgres
+
+    DbSync -->|"pg_dump public tables (when changed)"| Postgres
+    DbSync -->|"write snapshot + history"| SnapshotStore
+    DbSync -->|"restore in one transaction"| StandbyPostgres
+    SnapshotStore -.->|"deploy-time reconcile if last active DB unreachable"| StandbyPostgres

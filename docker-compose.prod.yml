@@ -1,6 +1,80 @@
+# =============================================================================
+# Limitzz Production Stack on EC2 (Blue-Green Architecture)
+# Driven by scripts/deploy.sh and scripts/rollback.sh
+#
+# Backend services read three environment files chosen at deploy time:
+#   .env.app       application settings (no database or Redis credentials)
+#   .env.postgres  copy of .env.postgres.cloud or .env.postgres.local
+#   .env.redis     copy of .env.redis.cloud or .env.redis.local
+#
+# Blue slot:  backend-blue  (port 8081, container limitzz-backend-blue)
+# Green slot: backend-green (port 8082, container limitzz-backend-green)
+# =============================================================================
 services:
   # =========================================================================
-  # PostgreSQL Service (Persistent Storage on EC2)
+  # Blue Slot: Limitzz Backend Application Service
+  # =========================================================================
+  backend-blue:
+    image: ${BLUE_IMAGE:-ghcr.io/rarestpreet/limitzz:latest}
+    container_name: limitzz-backend-blue
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${BLUE_PORT:-8081}:${BLUE_PORT:-8081}"
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    env_file:
+      - path: .env.app
+        required: false
+      - path: .env.postgres
+        required: false
+      - path: .env.redis
+        required: false
+    environment:
+      SERVER_PORT: ${BLUE_PORT:-8081}
+      PORT: ${BLUE_PORT:-8081}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:${BLUE_PORT:-8081}/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - limitzz-network
+
+  # =========================================================================
+  # Green Slot: Limitzz Backend Application Service
+  # =========================================================================
+  backend-green:
+    image: ${GREEN_IMAGE:-ghcr.io/rarestpreet/limitzz:latest}
+    container_name: limitzz-backend-green
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GREEN_PORT:-8082}:${GREEN_PORT:-8082}"
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    env_file:
+      - path: .env.app
+        required: false
+      - path: .env.postgres
+        required: false
+      - path: .env.redis
+        required: false
+    environment:
+      SERVER_PORT: ${GREEN_PORT:-8082}
+      PORT: ${GREEN_PORT:-8082}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:${GREEN_PORT:-8082}/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - limitzz-network
+
+  # =========================================================================
+  # Local PostgreSQL (fail-over target and warm standby for db-sync)
   # =========================================================================
   postgres:
     image: postgres:16-alpine
@@ -11,7 +85,7 @@ services:
       POSTGRES_USER: ${DB_USERNAME:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -23,14 +97,14 @@ services:
       - limitzz-network
 
   # =========================================================================
-  # Redis Service (In-Memory Atomic Rate Limiter Store)
+  # Local Redis (started only when cloud Redis is unavailable)
   # =========================================================================
   redis:
     image: redis:7-alpine
     container_name: limitzz-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -39,51 +113,17 @@ services:
     networks:
       - limitzz-network
 
-  # =========================================================================
-  # Limitzz Backend Application Service (Pulled from GHCR)
-  # =========================================================================
-  backend:
-    image: ghcr.io/rarestpreet/limitzz:${IMAGE_TAG:-latest}
-    container_name: limitzz-backend
-    restart: unless-stopped
-    ports:
-      - "${SERVER_PORT:-8081}:${SERVER_PORT:-8081}"
-    ulimits:
-      nofile:
-        soft: 65535
-        hard: 65535
-    env_file:
-      - .env
-    environment:
-      DB_URL: jdbc:postgresql://postgres:5432/limitzz_db
-      DB_USERNAME: ${DB_USERNAME:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD}
-      REDIS_URL: redis://redis:6379
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      SERVER_PORT: ${SERVER_PORT:-8081}
-      SPRING_JPA_HIBERNATE_DDL_AUTO: update
-      SPRING_JPA_SHOW_SQL: "false"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "http://localhost:8081/actuator/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-    networks:
-      - limitzz-network
-
 # =============================================================================
-# Shared Bridge Network
+# Shared Bridge Network (dual-stack)
 # =============================================================================
 networks:
   limitzz-network:
     name: limitzz-network
     driver: bridge
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: ${LIMITZZ_IPV6_SUBNET:-fd4c:7a12:9e00:1::/64}
 
 # =============================================================================
 # Persistent Volumes

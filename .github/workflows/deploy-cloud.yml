@@ -5,6 +5,10 @@ on:
   release:
     types: [published]
 
+concurrency:
+  group: limitzz-production-deployment
+  cancel-in-progress: false
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ghcr.io/rarestpreet/limitzz
@@ -18,7 +22,7 @@ jobs:
       packages: write
 
     outputs:
-      image_tag: ${{ steps.meta.outputs.version }}
+      image_tag: ${{ steps.meta.outputs.version != '' && steps.meta.outputs.version || format('sha-{0}', github.sha) }}
 
     steps:
       - name: Checkout Repository
@@ -51,6 +55,7 @@ jobs:
           images: ${{ env.IMAGE_NAME }}
           tags: |
             type=semver,pattern={{version}}
+            type=sha,format=long,prefix=sha-
             type=raw,value=latest
 
       - name: Build and Push Docker Image
@@ -62,7 +67,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
 
   deploy:
-    name: Deploy to Amazon EC2 (Cloud DB & Redis)
+    name: Blue-Green Deploy to Amazon EC2
     runs-on: ubuntu-latest
     needs: build-and-push
 
@@ -70,162 +75,73 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Copy Compose Files to EC2
+      - name: Copy Deployment Assets to EC2
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
-          source: "docker-compose.cloud.yml,docker-compose.prod.yml"
+          source: "docker-compose.prod.yml,docker-compose.sync.yml,scripts/*,nginx/*"
           target: "/tmp/limitzz"
 
-      - name: Deploy with Cloud Stack & Healthcheck (Fallback to EC2 Stack)
+      - name: Execute Blue-Green Deployment & Verification
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          command_timeout: 20m
           script: |
             set -e
 
-            DEPLOY_DIR="/tmp/limitzz"
-            mkdir -p "$DEPLOY_DIR"
-            cd "$DEPLOY_DIR"
+            # 1. Sync staged assets into canonical deployment root /opt/limitzz
+            sudo mkdir -p /opt/limitzz/deploy-state /opt/limitzz/nginx /opt/limitzz/scripts /etc/nginx/conf.d /etc/nginx/sites-available /etc/nginx/sites-enabled
+            sudo chown -R $USER:$USER /opt/limitzz
+            cp -r /tmp/limitzz/* /opt/limitzz/
+            cd /opt/limitzz
+            chmod +x scripts/*.sh
 
-            # 1. Fetch .env files from GitHub Secrets
-            echo "${{ secrets.ENV_FILE }}" > .env.cloud
-            chmod 600 .env.cloud
-
-            if [ -n "${{ secrets.ENV_LOCAL_FILE }}" ]; then
-              echo "${{ secrets.ENV_LOCAL_FILE }}" > .env.local
-              chmod 600 .env.local
+            # Auto-configure /etc/nginx/sites-available/limitzz and enable it
+            if [ -d /etc/nginx/sites-available ]; then
+              sudo cp /opt/limitzz/nginx/limitzz.conf /etc/nginx/sites-available/limitzz
+              sudo ln -sf /etc/nginx/sites-available/limitzz /etc/nginx/sites-enabled/limitzz
+              sudo rm -f /etc/nginx/sites-enabled/rlaas 2>/dev/null || true
             fi
 
-            # 2. Authenticate Docker with GHCR and pull latest release image
+            # 2. Write environment secrets using quoted heredocs to prevent expansion
+            cat > .env.app <<'LIMITZZ_ENV_EOF'
+            ${{ secrets.ENV_APP }}
+            LIMITZZ_ENV_EOF
+            cat > .env.postgres.cloud <<'LIMITZZ_ENV_EOF'
+            ${{ secrets.ENV_POSTGRES_CLOUD }}
+            LIMITZZ_ENV_EOF
+            cat > .env.postgres.local <<'LIMITZZ_ENV_EOF'
+            ${{ secrets.ENV_POSTGRES_LOCAL }}
+            LIMITZZ_ENV_EOF
+            cat > .env.redis.cloud <<'LIMITZZ_ENV_EOF'
+            ${{ secrets.ENV_REDIS_CLOUD }}
+            LIMITZZ_ENV_EOF
+            cat > .env.cloud <<'LIMITZZ_ENV_EOF'
+            ${{ secrets.ENV_FILE }}
+            LIMITZZ_ENV_EOF
+            cat > .env.local <<'LIMITZZ_ENV_EOF'
+            ${{ secrets.ENV_LOCAL_FILE }}
+            LIMITZZ_ENV_EOF
+            chmod 600 .env.*
+            for f in .env.app .env.postgres.cloud .env.postgres.local .env.redis.cloud .env.cloud .env.local; do
+              grep -q '[^[:space:]]' "$f" || rm -f "$f"
+            done
+            sed -i 's/^[[:space:]]*//' .env.* 2>/dev/null || true
+
+            # 3. Authenticate with GHCR
             echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u rarestpreet --password-stdin
 
-            IMAGE_TAG="${{ needs.build-and-push.outputs.image_tag }}"
-            export IMAGE_TAG="${IMAGE_TAG:-latest}"
+            # 4. Execute Blue-Green zero-downtime deployment
+            TAG="${{ needs.build-and-push.outputs.image_tag }}"
+            export IMAGE_TAG="${TAG}"
             export IMAGE_NAME="ghcr.io/rarestpreet/limitzz"
+            export DEPLOY_DIR="/opt/limitzz"
 
-            echo "Pulling latest image ${IMAGE_NAME}:${IMAGE_TAG}..."
-            docker pull "${IMAGE_NAME}:${IMAGE_TAG}"
+            bash scripts/deploy.sh
 
-            # 3. Health check Cloud PostgreSQL & Redis first BEFORE starting backend
-            echo "Pre-checking Cloud PostgreSQL & Redis reachability..."
-            cp .env.cloud .env
-
-            CLOUD_REACHABLE=false
-            if docker compose -f docker-compose.cloud.yml run --rm cloud-healthcheck; then
-              echo "[OK] Cloud PostgreSQL & Redis are online and reachable."
-              CLOUD_REACHABLE=true
-            else
-              echo "[ERROR] Cloud PostgreSQL or Redis pre-check failed."
-            fi
-
-            DEPLOYED_SUCCESSFULLY=false
-
-            # 4. If cloud dependencies are reachable, start Cloud Docker Compose
-            if [ "$CLOUD_REACHABLE" = true ]; then
-              echo "Starting Spring Boot on cloud stack..."
-              docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d backend
-
-              SERVER_PORT=$(grep -E '^SERVER_PORT=' .env.cloud | cut -d '=' -f2- || echo "8081")
-              SERVER_PORT=${SERVER_PORT:-8081}
-
-              echo "Awaiting Spring Boot initialization on port ${SERVER_PORT}..."
-              # Monitor startup: loop up to 60 seconds (12 iterations x 5s)
-              ATTEMPTS=0
-              MAX_ATTEMPTS=12
-
-              while [ $ATTEMPTS -lt $MAX_ATTEMPTS ]; do
-                ATTEMPTS=$((ATTEMPTS+1))
-                sleep 5
-
-                # Check if Tomcat started from container logs
-                if docker logs --tail 30 limitzz-backend 2>&1 | grep -q -E "Tomcat started on port|Started LimitzzApplication"; then
-                  echo "Tomcat startup detected in logs. Querying actuator health..."
-                fi
-
-                # Fetch health check status
-                HEALTH_BODY=$(curl -s --connect-timeout 2 "http://localhost:${SERVER_PORT}/actuator/health" 2>/dev/null || true)
-
-                if echo "$HEALTH_BODY" | grep -q '"status":"UP"'; then
-                  echo "[OK] Spring Boot backend is UP and HEALTHY on port ${SERVER_PORT}."
-                  DEPLOYED_SUCCESSFULLY=true
-                  break
-                elif echo "$HEALTH_BODY" | grep -q '"status":"DOWN"'; then
-                  echo "[WARN] Backend reported status DOWN: $HEALTH_BODY"
-                else
-                  echo "[WAIT] Waiting for backend to bind and respond... (${ATTEMPTS}/${MAX_ATTEMPTS})"
-                fi
-              done
-            fi
-
-            # 5. Fallback to EC2-hosted Postgres & Redis if Cloud Stack failed
-            if [ "$DEPLOYED_SUCCESSFULLY" = false ]; then
-              echo "[WARN] Cloud stack unavailable or unhealthy. Initiating EC2 fallback..."
-              echo "Cloud container logs (tail 50):"
-              docker logs --tail 50 limitzz-backend 2>&1 || true
-
-              # Stop cloud backend
-              docker compose -f docker-compose.cloud.yml down --remove-orphans || true
-
-              if [ -f .env.local ]; then
-                cp .env.local .env
-              fi
-
-              if [ -f .env ]; then
-                export DB_PASSWORD=$(grep -E '^DB_PASSWORD=' .env | cut -d '=' -f2-)
-              fi
-
-              # Check if EC2 postgres and redis containers are already running
-              POSTGRES_RUNNING=$(docker ps --filter "name=limitzz-postgres" --filter "status=running" -q)
-              REDIS_RUNNING=$(docker ps --filter "name=limitzz-redis" --filter "status=running" -q)
-
-              if [ -n "$POSTGRES_RUNNING" ] && [ -n "$REDIS_RUNNING" ]; then
-                echo "[INFO] EC2 limitzz-postgres and limitzz-redis are already running. Deploying/restarting backend only..."
-                docker compose -f docker-compose.prod.yml up -d --no-deps backend
-              else
-                echo "[INFO] Starting full EC2 stack (postgres, redis, backend)..."
-                docker compose -f docker-compose.prod.yml up -d
-              fi
-
-              echo "Checking local EC2 stack health..."
-              FALLBACK_ATTEMPTS=0
-              MAX_FALLBACK=15
-              until curl -sf --connect-timeout 2 "http://localhost:8081/actuator/health" | grep -q '"status":"UP"'; do
-                FALLBACK_ATTEMPTS=$((FALLBACK_ATTEMPTS+1))
-                if [ $FALLBACK_ATTEMPTS -ge $MAX_FALLBACK ]; then
-                  echo "[ERROR] Rollback to local EC2 stack also failed."
-                  docker logs --tail 50 limitzz-backend || true
-                  rm -f .env .env.cloud .env.local
-                  exit 1
-                fi
-                echo "[WAIT] Waiting for local fallback backend to be UP... (${FALLBACK_ATTEMPTS}/${MAX_FALLBACK})"
-                sleep 4
-              done
-              echo "[OK] Fallback to local EC2 stack successfully established."
-            fi
-
-            # 6. Secure Cleanup: Remove all sensitive env files from disk
-            echo "Removing sensitive .env files..."
-            rm -f .env .env.cloud .env.local
-
-            # 7. Cleanup obsolete images, stopped containers, build cache, and networks
-            echo "Removing superseded limitzz images..."
-            docker images ghcr.io/rarestpreet/limitzz --format "{{.Tag}}" | \
-              grep -v -E "^(${IMAGE_TAG}|latest)$" | \
-              xargs -r -I{} docker rmi ghcr.io/rarestpreet/limitzz:{} 2>/dev/null || true
-
-            echo "Pruning dangling images..."
-            docker image prune -f
-
-            echo "Pruning stopped/completed containers (including one-off healthcheck containers)..."
-            docker container prune -f
-
-            echo "Pruning unused networks and builder cache..."
-            docker network prune -f
-            docker builder prune -f
-
-            echo "[SUCCESS] Pipeline execution completed successfully."
+            echo "[SUCCESS] Blue-Green deployment completed successfully."
