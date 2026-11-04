@@ -10,7 +10,7 @@
     </parent>
     <groupId>com.project</groupId>
     <artifactId>limitzz</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
+    <version>v2.3.0</version>
     <name>Limitzz</name>
     <description>Limitzz: API protection and rate limiting as a service</description>
     <properties>

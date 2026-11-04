@@ -2,6 +2,12 @@ name: Limitzz Cloud Release & Deploy
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag to deploy (e.g. v1.4.0, or leave blank to auto-detect version)'
+        required: false
+        default: ''
+        type: string
   release:
     types: [published]
 
@@ -22,11 +28,34 @@ jobs:
       packages: write
 
     outputs:
-      image_tag: ${{ steps.meta.outputs.version != '' && steps.meta.outputs.version || format('sha-{0}', github.sha) }}
+      image_tag: ${{ steps.version_step.outputs.tag }}
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve Version Tag
+        id: version_step
+        run: |
+          INPUT_VERSION="${{ inputs.version }}"
+          if [ -n "$INPUT_VERSION" ]; then
+            RESOLVED_TAG="$INPUT_VERSION"
+          elif [ "${{ github.event_name }}" = "release" ]; then
+            RESOLVED_TAG="${{ github.event.release.tag_name }}"
+          else
+            LATEST_GIT_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+            SHORT_SHA="$(git rev-parse --short HEAD)"
+            if [ -n "$LATEST_GIT_TAG" ]; then
+              RESOLVED_TAG="${LATEST_GIT_TAG}-${SHORT_SHA}"
+            else
+              POM_VER="$(./mvnw help:evaluate -Dexpression=project.version -q -DforceStdout 2>/dev/null || echo "0.0.1")"
+              RESOLVED_TAG="v${POM_VER}-${SHORT_SHA}"
+            fi
+          fi
+          echo "tag=${RESOLVED_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Deployment version tag resolved to: ${RESOLVED_TAG}"
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -54,8 +83,7 @@ jobs:
         with:
           images: ${{ env.IMAGE_NAME }}
           tags: |
-            type=semver,pattern={{version}}
-            type=sha,format=long,prefix=sha-
+            type=raw,value=${{ steps.version_step.outputs.tag }}
             type=raw,value=latest
 
       - name: Build and Push Docker Image

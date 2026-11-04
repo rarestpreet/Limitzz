@@ -107,7 +107,7 @@ VALUES (
     '/demo/token-bucket',
     'TOKEN_BUCKET',
     '{"capacity": 20, "refillRate": 5, "refillIntervalMs": 1000, "ttlMs": 60000}'::jsonb,
-    '{"@type": "COMPOSITE", "fields": ["USER", "IP"]}'::jsonb,
+    '{"type": "COMPOSITE", "fields": ["USER", "IP"]}'::jsonb,
     'FAIL_CLOSED',
     'ACTIVE',
     CURRENT_TIMESTAMP,
@@ -123,9 +123,14 @@ VALUES (
     '/demo/anchored-window',
     'ANCHORED_WINDOW',
     '{"limit": 50, "windowMs": 60000}'::jsonb,
-    '{"@type": "COMPOSITE", "fields": ["IP"]}'::jsonb,
+    '{"type": "COMPOSITE", "fields": ["IP"]}'::jsonb,
     'FAIL_CLOSED',
     'ACTIVE',
     CURRENT_TIMESTAMP,
     CURRENT_TIMESTAMP
 ) ON CONFLICT (id) DO NOTHING;
+
+-- Normalize any existing legacy rows that stored @type instead of type
+UPDATE rate_limit_policies
+SET key_strategy = (key_strategy - '@type') || jsonb_build_object('type', key_strategy->>'@type')
+WHERE key_strategy ? '@type';
