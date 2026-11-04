@@ -48,3 +48,6 @@ docs/*
 !docs/assets/
 !docs/*.mermaid
 .agents
+
+### k6 Workload & Benchmark Scripts ###
+k6/

@@ -133,8 +133,21 @@ jobs:
             done
             sed -i 's/^[[:space:]]*//' .env.* 2>/dev/null || true
 
-            # 3. Authenticate with GHCR
-            echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u rarestpreet --password-stdin
+            # 3. Authenticate with GHCR with bounded retries
+            LOGIN_OK=false
+            for i in 1 2 3; do
+              if echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u rarestpreet --password-stdin; then
+                LOGIN_OK=true
+                break
+              fi
+              echo "[WARN] Docker login to ghcr.io timed out or failed (attempt $i/3). Retrying in 5s..."
+              sleep 5
+            done
+            if [ "$LOGIN_OK" != "true" ]; then
+              echo "[ERROR] Failed to authenticate with ghcr.io after 3 attempts."
+              echo "[HINT] If the EC2 host hangs reaching ghcr.io, verify IPv4 precedence in /etc/gai.conf or check EC2 outbound security group."
+              exit 1
+            fi
 
             # 4. Execute Blue-Green zero-downtime deployment
             TAG="${{ needs.build-and-push.outputs.image_tag }}"
