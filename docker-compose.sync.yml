@@ -1,0 +1,24 @@
+services:
+  # =========================================================================
+  # Database Sync Sidecar: mirrors the active PostgreSQL to the standby one
+  # and keeps snapshot files on the EC2 host (see scripts/db-sync.sh)
+  # =========================================================================
+  db-sync:
+    image: ${SYNC_PG_IMAGE:-postgres:17-alpine}
+    container_name: limitzz-db-sync
+    restart: unless-stopped
+    entrypoint: ["sh", "/var/lib/limitzz/bin/db-sync.sh"]
+    command: ["mirror-loop"]
+    env_file:
+      - sync.env
+    environment:
+      SYNC_DIR: /var/lib/limitzz
+    volumes:
+      - ${SYNC_HOST_DIR:-/var/lib/limitzz}:/var/lib/limitzz
+    networks:
+      - limitzz-network
+
+networks:
+  limitzz-network:
+    external: true
+    name: limitzz-network
