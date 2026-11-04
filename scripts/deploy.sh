@@ -204,10 +204,12 @@ switch_nginx_traffic() {
       run_priv cp "${LOCAL_NGINX_DIR}/limitzz.conf" /etc/nginx/sites-available/limitzz
       run_priv mkdir -p /etc/nginx/sites-enabled
       run_priv ln -sf /etc/nginx/sites-available/limitzz /etc/nginx/sites-enabled/limitzz
-      if [ -f "/etc/nginx/sites-enabled/rlaas" ] || [ -L "/etc/nginx/sites-enabled/rlaas" ]; then
-        log_info "Disabling superseded /etc/nginx/sites-enabled/rlaas..."
-        run_priv rm -f /etc/nginx/sites-enabled/rlaas
-      fi
+      for superseded in default rlaas; do
+        if [ -f "/etc/nginx/sites-enabled/${superseded}" ] || [ -L "/etc/nginx/sites-enabled/${superseded}" ]; then
+          log_info "Disabling superseded /etc/nginx/sites-enabled/${superseded}..."
+          run_priv rm -f "/etc/nginx/sites-enabled/${superseded}"
+        fi
+      done
     fi
 
     local tmp_nginx="/tmp/limitzz-upstream.conf.tmp.$$"

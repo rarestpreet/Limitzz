@@ -25,6 +25,7 @@ PROD_PORT="${PROD_PORT:-80}"
 
 TARGET="${1:-blue}"
 CONTAINER_NAME="${2:-}"
+HOST_HEADER=""
 
 case "$TARGET" in
   blue)
@@ -37,6 +38,7 @@ case "$TARGET" in
     ;;
   production|prod)
     CHECK_URL="http://127.0.0.1:${PROD_PORT}/actuator/health"
+    HOST_HEADER="${HOST_HEADER:-limitzz.duckdns.org}"
     ;;
   http://*|https://*)
     CHECK_URL="$TARGET"
@@ -96,7 +98,11 @@ while true; do
   # 2. HTTP Actuator probe
   HTTP_CODE=""
   RESPONSE_BODY=""
-  CURL_OUT="$(curl -s -w "\n%{http_code}" --connect-timeout 2 --max-time 4 "$CHECK_URL" 2>/dev/null || true)"
+  if [ -n "$HOST_HEADER" ]; then
+    CURL_OUT="$(curl -s -w "\n%{http_code}" -H "Host: ${HOST_HEADER}" --connect-timeout 2 --max-time 4 "$CHECK_URL" 2>/dev/null || true)"
+  else
+    CURL_OUT="$(curl -s -w "\n%{http_code}" --connect-timeout 2 --max-time 4 "$CHECK_URL" 2>/dev/null || true)"
+  fi
 
   if [ -n "$CURL_OUT" ]; then
     HTTP_CODE="$(echo "$CURL_OUT" | tail -n1)"

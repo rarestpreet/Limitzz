@@ -133,7 +133,7 @@ jobs:
             if [ -d /etc/nginx/sites-available ]; then
               sudo cp /opt/limitzz/nginx/limitzz.conf /etc/nginx/sites-available/limitzz
               sudo ln -sf /etc/nginx/sites-available/limitzz /etc/nginx/sites-enabled/limitzz
-              sudo rm -f /etc/nginx/sites-enabled/rlaas 2>/dev/null || true
+              sudo rm -f /etc/nginx/sites-enabled/rlaas /etc/nginx/sites-enabled/default 2>/dev/null || true
             fi
 
             # 2. Write environment secrets using quoted heredocs to prevent expansion
