@@ -41,6 +41,16 @@ log_err()     { echo "[ERROR] $(date -u +'%Y-%m-%dT%H:%M:%SZ') [deploy] $*"; }
 log_success() { echo "[SUCCESS] $(date -u +'%Y-%m-%dT%H:%M:%SZ') [deploy] $*"; }
 log_failed()  { echo "[FAILED] $(date -u +'%Y-%m-%dT%H:%M:%SZ') [deploy] $*"; }
 
+run_priv() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$@"
+  else
+    "$@"
+  fi
+}
+
 env_val() { grep -E "^$2=" "$1" 2>/dev/null | head -1 | cut -d '=' -f2- || true; }
 compose() { docker compose -p "$COMPOSE_PROJECT" -f "${DEPLOY_DIR}/docker-compose.prod.yml" "$@"; }
 db_sync() { docker compose -p "$COMPOSE_PROJECT" -f "${DEPLOY_DIR}/docker-compose.sync.yml" run --rm --no-deps db-sync "$@"; }
@@ -191,31 +201,34 @@ switch_nginx_traffic() {
     # Ensure /etc/nginx/sites-available/limitzz and sites-enabled/limitzz are created and active
     if [ -d "/etc/nginx/sites-available" ]; then
       log_info "Synchronizing /etc/nginx/sites-available/limitzz..."
-      cp "${LOCAL_NGINX_DIR}/limitzz.conf" /etc/nginx/sites-available/limitzz
-      mkdir -p /etc/nginx/sites-enabled
-      ln -sf /etc/nginx/sites-available/limitzz /etc/nginx/sites-enabled/limitzz
+      run_priv cp "${LOCAL_NGINX_DIR}/limitzz.conf" /etc/nginx/sites-available/limitzz
+      run_priv mkdir -p /etc/nginx/sites-enabled
+      run_priv ln -sf /etc/nginx/sites-available/limitzz /etc/nginx/sites-enabled/limitzz
       if [ -f "/etc/nginx/sites-enabled/rlaas" ] || [ -L "/etc/nginx/sites-enabled/rlaas" ]; then
         log_info "Disabling superseded /etc/nginx/sites-enabled/rlaas..."
-        rm -f /etc/nginx/sites-enabled/rlaas
+        run_priv rm -f /etc/nginx/sites-enabled/rlaas
       fi
     fi
 
-    local tmp_nginx="${nginx_upstream_conf}.tmp.$$"
+    local tmp_nginx="/tmp/limitzz-upstream.conf.tmp.$$"
     cp "$source_conf" "$tmp_nginx"
+    run_priv cp -f "$tmp_nginx" "$nginx_upstream_conf"
+    run_priv chmod 644 "$nginx_upstream_conf"
+    rm -f "$tmp_nginx"
 
     log_info "Validating candidate Nginx configuration (nginx -t)..."
-    mv -f "$tmp_nginx" "$nginx_upstream_conf"
-
-    if ! nginx -t >/dev/null 2>&1; then
-      log_err "Nginx configuration syntax test failed!"
+    local nginx_test_output
+    if ! nginx_test_output=$(run_priv nginx -t 2>&1); then
+      log_err "Nginx configuration syntax test failed:"
+      echo "$nginx_test_output" | sed 's/^/  [nginx-err] /'
       return 1
     fi
 
     log_info "Reloading Nginx service..."
-    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet nginx; then
-      systemctl reload nginx
+    if command -v systemctl >/dev/null 2>&1 && run_priv systemctl is-active --quiet nginx; then
+      run_priv systemctl reload nginx
     else
-      nginx -s reload
+      run_priv nginx -s reload
     fi
     log_info "Nginx reloaded successfully. Traffic now directed to ${target_slot}."
   else

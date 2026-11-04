@@ -24,6 +24,16 @@ log_warn()    { echo "[WARN] $(date -u +'%Y-%m-%dT%H:%M:%SZ') [rollback] $*"; }
 log_err()     { echo "[ERROR] $(date -u +'%Y-%m-%dT%H:%M:%SZ') [rollback] $*"; }
 log_success() { echo "[SUCCESS] $(date -u +'%Y-%m-%dT%H:%M:%SZ') [rollback] $*"; }
 
+run_priv() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$@"
+  else
+    "$@"
+  fi
+}
+
 compose() {
   docker compose -p "$COMPOSE_PROJECT" -f "${DEPLOY_DIR}/docker-compose.prod.yml" "$@"
 }
@@ -132,31 +142,34 @@ if [ -d "$NGINX_CONF_DIR" ] && command -v nginx >/dev/null 2>&1; then
   # Ensure /etc/nginx/sites-available/limitzz and sites-enabled/limitzz are created and active
   if [ -d "/etc/nginx/sites-available" ]; then
     log_info "Synchronizing /etc/nginx/sites-available/limitzz..."
-    cp "${LOCAL_NGINX_DIR}/limitzz.conf" /etc/nginx/sites-available/limitzz
-    mkdir -p /etc/nginx/sites-enabled
-    ln -sf /etc/nginx/sites-available/limitzz /etc/nginx/sites-enabled/limitzz
+    run_priv cp "${LOCAL_NGINX_DIR}/limitzz.conf" /etc/nginx/sites-available/limitzz
+    run_priv mkdir -p /etc/nginx/sites-enabled
+    run_priv ln -sf /etc/nginx/sites-available/limitzz /etc/nginx/sites-enabled/limitzz
     if [ -f "/etc/nginx/sites-enabled/rlaas" ] || [ -L "/etc/nginx/sites-enabled/rlaas" ]; then
       log_info "Disabling superseded /etc/nginx/sites-enabled/rlaas..."
-      rm -f /etc/nginx/sites-enabled/rlaas
+      run_priv rm -f /etc/nginx/sites-enabled/rlaas
     fi
   fi
 
-  TMP_NGINX="${UPSTREAM_CONF_TARGET}.tmp.$$"
+  TMP_NGINX="/tmp/limitzz-upstream.conf.tmp.$$"
   cp "$SOURCE_CONF" "$TMP_NGINX"
+  run_priv cp -f "$TMP_NGINX" "$UPSTREAM_CONF_TARGET"
+  run_priv chmod 644 "$UPSTREAM_CONF_TARGET"
+  rm -f "$TMP_NGINX"
 
   log_info "Validating restored Nginx configuration (nginx -t)..."
-  mv -f "$TMP_NGINX" "$UPSTREAM_CONF_TARGET"
-
-  if ! nginx -t >/dev/null 2>&1; then
-    log_err "Restored Nginx configuration test failed! Preserving state for diagnostic inspection."
+  local nginx_test_output
+  if ! nginx_test_output=$(run_priv nginx -t 2>&1); then
+    log_err "Restored Nginx configuration test failed:"
+    echo "$nginx_test_output" | sed 's/^/  [nginx-err] /'
     exit 1
   fi
 
   log_info "Reloading Nginx service..."
-  if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet nginx; then
-    systemctl reload nginx
+  if command -v systemctl >/dev/null 2>&1 && run_priv systemctl is-active --quiet nginx; then
+    run_priv systemctl reload nginx
   else
-    nginx -s reload
+    run_priv nginx -s reload
   fi
 else
   log_warn "Nginx not detected in standard system path. Local upstream.conf updated."
