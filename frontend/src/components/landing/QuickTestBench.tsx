@@ -6,6 +6,7 @@ import { MAX_PAGE_SIZE } from '../../types/pagination';
 import { DecisionResult, TestRateLimitRequest, TrialRateLimitRequest } from '../../types/gateway';
 import { Policy } from '../../types/policy';
 import { useAuth } from '../../context/AuthContext';
+import { usePlanLimits } from '../../hooks/usePlanLimits';
 import { SectionHead } from '../fx/SectionHead';
 import {
   Play,
@@ -103,6 +104,7 @@ const NUMBERED = 'font-mono text-[10px] text-[#ef233c] mr-2';
 
 export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) => {
   const { isAuthenticated, user } = useAuth();
+  const guestChecks = usePlanLimits().guestLifetimeChecks.toLocaleString('en-US');
   const [testMode, setTestMode] = useState<'free' | 'trial'>('free');
   const [trialApiKey, setTrialApiKey] = useState<string>('');
 
@@ -620,7 +622,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
         algorithmType,
         algorithmConfig:
           algorithmType === 'TOKEN_BUCKET'
-            ? { capacity, refillRate, refillIntervalMs }
+            ? { capacity, refillRate, refillIntervalMs, ttlMs: 60000 }
             : { limit: windowLimit, windowMs },
       });
   const pct = (n: number) => (batchSummary && batchSummary.totalReqMade > 0 ? Math.round((n / batchSummary.totalReqMade) * 100) : 0);
@@ -669,7 +671,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
         />
         <p className="text-sm text-[#8f8a85] max-w-3xl">
           {testMode === 'free'
-            ? 'Fire requests at a sample policy and watch which ones get through. No account needed. Each device gets 1,000 free checks.'
+            ? `Fire requests at a sample policy and watch which ones get through. No account needed. Each device gets ${guestChecks} free checks.`
             : 'Run the same tests against your own policies, authenticated with an API key, exactly like your backend would.'}
         </p>
 
@@ -713,7 +715,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
           </div>
 
           <span className="pb-3 text-[11px] font-mono text-[#77716c]">
-            {testMode === 'trial' ? 'Up to 500 requests per run' : 'Up to 50 requests per run · 1,000 checks per device'}
+            {testMode === 'trial' ? 'Up to 500 requests per run' : `Up to 50 requests per run · ${guestChecks} checks per device`}
           </span>
         </div>
       </div>

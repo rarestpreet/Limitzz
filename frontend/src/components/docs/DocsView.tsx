@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { DOC_LANGUAGES, DocLanguage, integrationSnippet } from './integrationSnippets';
+import { usePlanLimits } from '../../hooks/usePlanLimits';
 
 interface DocsViewProps {
   onNavigate: (view: 'keys' | 'policies' | 'landing') => void;
@@ -117,21 +118,47 @@ const Callout: React.FC<{ tone?: 'note' | 'warn'; children: React.ReactNode }> =
 /* ---------- Page ---------- */
 
 export const DocsView: React.FC<DocsViewProps> = ({ onNavigate }) => {
+  const limits = usePlanLimits();
+  const n = (v: number) => v.toLocaleString('en-US');
   const [lang, setLang] = useState<DocLanguage>('node');
   const [active, setActive] = useState<string>(TOC[0].id);
 
-  // Highlight the section currently in view
+  // Highlight the last section whose heading has scrolled past the header. Short sections at the end
+  // can never reach that line, so at the bottom of the page the last section wins.
   useEffect(() => {
     const sections = TOC.map(t => document.getElementById(t.id)).filter(Boolean) as HTMLElement[];
-    const io = new IntersectionObserver(
-      entries => {
-        const visible = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]) setActive(visible[0].target.id);
-      },
-      { rootMargin: '-80px 0px -65% 0px' }
-    );
-    sections.forEach(s => io.observe(s));
-    return () => io.disconnect();
+    if (sections.length === 0) return;
+    let frame = 0;
+
+    const update = () => {
+      frame = 0;
+      const doc = document.documentElement;
+      const atBottom = window.innerHeight + window.scrollY >= doc.scrollHeight - 2;
+      if (atBottom) {
+        setActive(sections[sections.length - 1].id);
+        return;
+      }
+      const line = 120; // just below the sticky header
+      let current = sections[0];
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top <= line) current = section;
+        else break;
+      }
+      setActive(current.id);
+    };
+
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
   }, []);
 
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -533,8 +560,8 @@ Retry-After: 1
               head={['', 'Demo (no account)', 'Free account']}
               rows={[
                 ['Where', 'Test console on the home page', 'Your own backend via the check API'],
-                ['Checks', '1,000 per device, lifetime', '2,000 per key per day, 10,000 per key lifetime'],
-                ['API keys', '-', '2 active at a time'],
+                ['Checks', `${n(limits.guestLifetimeChecks)} per device, lifetime`, `${n(limits.dailyChecksPerKey)} per key per day, ${n(limits.lifetimeChecksPerKey)} per key lifetime`],
+                ['API keys', '-', `${n(limits.maxActiveKeys)} active at a time`],
                 ['Policies', 'Sample policies only', 'Your own projects and policies'],
                 ['Test console run size', 'Up to 50 requests', 'Up to 500 requests'],
                 ['Daily reset', '-', '00:00 UTC'],
@@ -629,7 +656,9 @@ Retry-After: 1
                 </div>
                 <div className="px-4 py-3">
                   <dt className="field-label !text-[10px]">Free plan</dt>
-                  <dd className="mt-1 text-[#c9c4bd]">2 keys · 2,000 checks/key/day · resets 00:00 UTC</dd>
+                  <dd className="mt-1 text-[#c9c4bd]">
+                    {n(limits.maxActiveKeys)} keys · {n(limits.dailyChecksPerKey)} checks/key/day · resets 00:00 UTC
+                  </dd>
                 </div>
               </dl>
             </div>

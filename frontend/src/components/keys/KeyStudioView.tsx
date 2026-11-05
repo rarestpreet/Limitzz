@@ -8,13 +8,10 @@ import { EditKeyModal } from './EditKeyModal';
 import { SectionHead } from '../fx/SectionHead';
 import { Pagination } from '../ui/Pagination';
 import { useDebouncedValue } from '../../hooks/useTimers';
+import { usePlanLimits } from '../../hooks/usePlanLimits';
 import { splitIpList } from '../../utils/ipList';
 import { Plus, Trash2, Power, AlertCircle, RotateCw, Search, X, Edit3 } from 'lucide-react';
 
-// Free-plan limits, mirrored from the docs page
-const MAX_ACTIVE_KEYS = 2;
-const DAILY_CHECKS_PER_KEY = 2000;
-const LIFETIME_CHECKS_PER_KEY = 10000;
 
 const STATUS_STAMP: Record<ApiKeyStatus, string> = {
   ACTIVE: 'text-[#4edea3]',
@@ -34,6 +31,7 @@ function isKeyExpired(key: ApiKey): boolean {
 }
 
 export const KeyStudioView: React.FC = () => {
+  const { maxActiveKeys, dailyChecksPerKey, lifetimeChecksPerKey } = usePlanLimits();
   const [pageData, setPageData] = useState<PageResponse<ApiKey> | null>(null);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(5);
@@ -130,16 +128,47 @@ export const KeyStudioView: React.FC = () => {
   const handleKeyCreated = (created: ApiKeyCreatedResponse) => {
     setNewlyCreatedKey(created);
     setSecretModalOpen(true);
-    loadKeys();
+
+    // Show the new key at once, even before the reload answers
+    if (created.id) {
+      const optimistic: ApiKey = {
+        id: created.id,
+        name: created.name,
+        prefix: created.prefix ?? created.keyPrefix,
+        usage: 0,
+        status: 'ACTIVE',
+        expiresAt: created.expiresAt ?? null,
+        isExpired: false,
+        allowedIps: created.allowedIps ?? null,
+        createdAt: created.createdAt ?? new Date().toISOString(),
+      };
+      setPageData(prev =>
+        prev
+          ? { ...prev, content: [optimistic, ...prev.content.filter(k => k.id !== optimistic.id)].slice(0, size), totalElements: prev.totalElements + 1 }
+          : prev
+      );
+      setActiveKeysCount(c => c + 1);
+    }
+
+    // New keys sort first; a filter or a later page would hide the key that was just created.
+    // Changing any of these reloads through the effect above, otherwise reload directly.
+    const needsReset = page !== 0 || statusFilter === 'INACTIVE' || searchInput !== '';
+    if (needsReset) {
+      setSearchInput('');
+      if (statusFilter === 'INACTIVE') setStatusFilter('');
+      setPage(0);
+    } else {
+      loadKeys();
+    }
   };
 
-  const atKeyLimit = activeKeysCount >= MAX_ACTIVE_KEYS;
+  const atKeyLimit = activeKeysCount >= maxActiveKeys;
   const filtering = Boolean(search || statusFilter);
 
   const facts = [
-    { value: `${activeKeysCount}/${MAX_ACTIVE_KEYS}`, label: 'Active keys on your plan' },
-    { value: DAILY_CHECKS_PER_KEY.toLocaleString(), label: 'Checks per key, per day' },
-    { value: LIFETIME_CHECKS_PER_KEY.toLocaleString(), label: 'Checks per key, lifetime' },
+    { value: `${activeKeysCount}/${maxActiveKeys}`, label: 'Active keys on your plan' },
+    { value: dailyChecksPerKey.toLocaleString(), label: 'Checks per key, per day' },
+    { value: lifetimeChecksPerKey.toLocaleString(), label: 'Checks per key, lifetime' },
     { value: 'X-API-Key', label: 'Header your backend sends' },
   ];
 
@@ -162,7 +191,7 @@ export const KeyStudioView: React.FC = () => {
             <button
               onClick={() => setCreateModalOpen(true)}
               disabled={atKeyLimit}
-              title={atKeyLimit ? `Your plan allows ${MAX_ACTIVE_KEYS} active keys. Deactivate or revoke one first.` : undefined}
+              title={atKeyLimit ? `Your plan allows ${maxActiveKeys} active keys. Deactivate or revoke one first.` : undefined}
               className="flex items-center gap-2 px-4 py-2.5 bg-[#ef233c] hover:bg-[#ff3b52] press text-[#060505] font-[family-name:var(--font-display)] font-bold uppercase tracking-[0.06em] text-xs disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Plus className="w-4 h-4" />
@@ -362,7 +391,7 @@ export const KeyStudioView: React.FC = () => {
                               : key.status === 'ACTIVE'
                                 ? 'Deactivate key'
                                 : atKeyLimit
-                                  ? `Your plan allows ${MAX_ACTIVE_KEYS} active keys. Deactivate another key first.`
+                                  ? `Your plan allows ${maxActiveKeys} active keys. Deactivate another key first.`
                                   : 'Activate key'
                           }
                           className={`p-2 border transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${

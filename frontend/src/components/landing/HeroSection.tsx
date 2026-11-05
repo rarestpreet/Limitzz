@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ArrowDown, ArrowUpRight } from 'lucide-react';
 import { ShieldWall } from '../fx/ShieldWall';
 import { usePrefersReducedMotion } from '../../hooks/useMotion';
+import { usePlanLimits } from '../../hooks/usePlanLimits';
 
 interface HeroSectionProps {
   onScrollToTest: () => void;
@@ -36,7 +37,7 @@ const SPECS = [
   },
   {
     title: 'Try it free, no sign-up',
-    body: '1,000 test checks per device in the console below.',
+    body: 'Free test checks per device in the console below.',
   },
 ];
 
@@ -48,6 +49,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const { isAuthenticated } = useAuth();
   const videoRef = useRef<HTMLVideoElement>(null);
   const reducedMotion = usePrefersReducedMotion();
+  const { guestLifetimeChecks } = usePlanLimits();
+  const specs = SPECS.map(spec =>
+    spec.title === 'Try it free, no sign-up'
+      ? { ...spec, body: `${guestLifetimeChecks.toLocaleString('en-US')} test checks per device in the console below.` }
+      : spec
+  );
 
   useEffect(() => {
     const video = videoRef.current;
@@ -139,7 +146,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
         {/* Spec strip */}
         <dl className="grid grid-cols-2 lg:grid-cols-4 border-t border-l border-white/[0.1] bg-[#060505]/70 backdrop-blur-sm">
-          {SPECS.map((spec, i) => (
+          {specs.map((spec, i) => (
             <div key={spec.title} className="border-r border-b border-white/[0.1] px-5 py-5">
               <dt className="flex items-baseline gap-2.5 font-[family-name:var(--font-display)] uppercase text-base sm:text-lg font-bold text-[#f2efe9] leading-tight">
                 <span className="font-mono text-[10px] text-[#ef233c] font-normal">{String(i + 1).padStart(2, '0')}</span>
