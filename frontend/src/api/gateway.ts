@@ -1,6 +1,7 @@
 import { apiFetch } from './client';
 import { DecisionResult, GatewayCheckRequest, TestRateLimitRequest, TrialRateLimitRequest } from '../types/gateway';
 import { Policy } from '../types/policy';
+import { normalizePolicy } from './policies';
 
 const API_BASE = (import.meta.env.VITE_BASE_URL || '').trim();
 
@@ -14,7 +15,8 @@ export function getGuestId(): string {
 }
 
 export async function fetchDemoPolicies(): Promise<Policy[]> {
-  return apiFetch<Policy[]>('/test/rate-limit/policies');
+  const policies = await apiFetch<Policy[]>('/test/rate-limit/policies');
+  return Array.isArray(policies) ? policies.map(normalizePolicy) : [];
 }
 
 export async function checkRateLimit(apiKey: string, payload: GatewayCheckRequest): Promise<DecisionResult> {

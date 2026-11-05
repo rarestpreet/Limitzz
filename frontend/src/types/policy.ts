@@ -9,7 +9,8 @@ export interface TokenBucketConfig {
   capacity: number;
   refillRate: number;
   refillIntervalMs: number;
-  ttlMs?: number;
+  /** Required by the backend (> 0); how long an idle bucket is kept. */
+  ttlMs: number;
 }
 
 export interface AnchoredWindowConfig {

@@ -76,21 +76,47 @@ export const COMPOSITE_FIELD_OPTIONS: CompositeFieldMeta[] = [
   },
 ];
 
-export function formatKeyStrategyLabel(config?: KeyStrategyConfig): string {
-  if (!config) return 'UNKNOWN';
+const TYPE_ALIASES: Record<string, KeyStrategyType> = {
+  IP: 'IP',
+  USER: 'USER_ID',
+  USER_ID: 'USER_ID',
+  ENDPOINT: 'ENDPOINT',
+  API_NAME: 'ENDPOINT',
+  COMPOSITE: 'CUSTOM',
+  CUSTOM: 'CUSTOM',
+};
 
-  const type = config.type;
-  if (type === 'CUSTOM' || type === 'COMPOSITE') {
-    const fields = config.fields || config.custom || [];
-    if (fields.length > 0) {
-      return `CUSTOM (${fields.join(' + ')})`;
-    }
-    return 'CUSTOM (Composite)';
+const FIELD_ALIASES: Record<string, KeyComponent> = {
+  USER: 'USER_ID',
+  USER_ID: 'USER_ID',
+  IP: 'IP',
+  ENDPOINT: 'ENDPOINT',
+  API_NAME: 'ENDPOINT',
+};
+
+/**
+ * Maps the backend's canonical key strategy names (USER, COMPOSITE, fields such as USER) onto the names
+ * the console uses (USER_ID, CUSTOM). The backend accepts both, so normalised values can be sent back as-is.
+ * Unknown or missing values come back as null.
+ */
+export function normalizeKeyStrategy(config?: Partial<KeyStrategyConfig> | null): KeyStrategyConfig | null {
+  if (!config || typeof config !== 'object') return null;
+  const type = TYPE_ALIASES[String(config.type ?? '').toUpperCase()];
+  if (!type) return null;
+  if (type !== 'CUSTOM') return { type };
+
+  const raw = [...(Array.isArray(config.fields) ? config.fields : []), ...(Array.isArray(config.custom) ? config.custom : [])];
+  const fields = Array.from(new Set(raw.map(f => FIELD_ALIASES[String(f).toUpperCase()]).filter(Boolean))) as KeyComponent[];
+  return { type, fields };
+}
+
+export function formatKeyStrategyLabel(config?: KeyStrategyConfig | null): string {
+  const normalized = normalizeKeyStrategy(config);
+  if (!normalized) return 'UNKNOWN';
+  if (normalized.type === 'CUSTOM') {
+    return normalized.fields && normalized.fields.length > 0
+      ? `CUSTOM (${normalized.fields.join(' + ')})`
+      : 'CUSTOM (Composite)';
   }
-
-  if (type === 'USER' || type === 'USER_ID') {
-    return 'USER_ID';
-  }
-
-  return type;
+  return normalized.type;
 }
