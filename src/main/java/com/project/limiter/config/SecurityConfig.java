@@ -64,6 +64,7 @@ public class SecurityConfig {
                                                                 "/customers/password-otp-generate",
                                                                 "/customers/password-reset")
                                                 .permitAll()
+                                                .requestMatchers(HttpMethod.GET, "/limits").permitAll()
                                                 .requestMatchers(
                                                                 "/test/rate-limit/**",
                                                                 "/health/**",
