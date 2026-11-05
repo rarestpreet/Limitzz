@@ -205,6 +205,13 @@ export const PolicyStudioView: React.FC = () => {
         <div className="p-4 border-l-2 border-[#f43f5e] bg-[#93000a]/15 text-xs text-[#ffdad6] flex items-center gap-2" role="alert">
           <AlertCircle className="w-4 h-4 text-[#f43f5e] shrink-0" />
           <span className="flex-1">{error}</span>
+          <button
+            onClick={() => (projects.length > 0 ? loadPolicies() : loadProjects())}
+            className="inline-flex items-center gap-1 px-2 py-1 border border-[#f43f5e]/40 text-[#ffdad6] hover:bg-[#f43f5e]/10"
+          >
+            <RotateCw className="w-3 h-3" />
+            Retry
+          </button>
           <button onClick={() => setError(null)} className="text-[#f43f5e] hover:opacity-80" aria-label="Dismiss">
             <X className="w-3.5 h-3.5" />
           </button>

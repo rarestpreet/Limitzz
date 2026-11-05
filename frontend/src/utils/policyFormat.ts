@@ -28,6 +28,7 @@ export function formatDuration(ms: number): string {
 }
 
 export function summarizeLimit(policy: Pick<Policy, 'algorithmType' | 'algorithmConfig'>): string {
+  if (!policy.algorithmConfig) return '-';
   if (policy.algorithmType === 'TOKEN_BUCKET') {
     const c = policy.algorithmConfig as TokenBucketConfig;
     return `${c.refillRate} req / ${formatDuration(c.refillIntervalMs)} · burst ${c.capacity}`;

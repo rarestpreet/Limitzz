@@ -12,6 +12,7 @@ import { DocsView } from './components/docs/DocsView';
 import { AuthModal } from './components/auth/AuthModal';
 import { KeyStudioView } from './components/keys/KeyStudioView';
 import { PolicyStudioView } from './components/policies/PolicyStudioView';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 
 const MainContent: React.FC = () => {
   const { isAuthenticated } = useAuth();
@@ -66,7 +67,7 @@ const MainContent: React.FC = () => {
       {/* Main Content Area */}
       <main key={currentView} className="relative z-10 flex-1 w-full animate-in fade-in slide-in-from-bottom-2 duration-300">
         {currentView === 'landing' && (
-          <>
+          <ErrorBoundary area="Home">
             <HeroSection
               onScrollToTest={handleScrollToTest}
               onNavigateKeys={() => handleNavigate('keys')}
@@ -80,14 +81,26 @@ const MainContent: React.FC = () => {
               onPrimary={() => (isAuthenticated ? handleNavigate('policies') : handleOpenAuth('register'))}
               onDocs={() => handleNavigate('docs')}
             />
-          </>
+          </ErrorBoundary>
         )}
 
-        {currentView === 'keys' && <KeyStudioView />}
+        {currentView === 'keys' && (
+          <ErrorBoundary area="Key Studio">
+            <KeyStudioView />
+          </ErrorBoundary>
+        )}
 
-        {currentView === 'policies' && <PolicyStudioView />}
+        {currentView === 'policies' && (
+          <ErrorBoundary area="Policy Studio">
+            <PolicyStudioView />
+          </ErrorBoundary>
+        )}
 
-        {currentView === 'docs' && <DocsView onNavigate={handleNavigate} />}
+        {currentView === 'docs' && (
+          <ErrorBoundary area="Documentation">
+            <DocsView onNavigate={handleNavigate} />
+          </ErrorBoundary>
+        )}
       </main>
 
       {/* Footer */}
