@@ -74,6 +74,23 @@ services:
     networks:
       - limitzz-network
 
+  # =========================================================================
+  # Optional local edge (profile "edge"): Nginx with the production forwarding headers in front of the
+  # backend, so the k6 workload can verify that spoofed X-Forwarded-For values are ignored.
+  # =========================================================================
+  edge:
+    image: nginx:1.27-alpine
+    container_name: limitzz-edge
+    profiles: ["edge"]
+    ports:
+      - "8090:8090"
+    volumes:
+      - ./nginx/local-edge.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend
+    networks:
+      - limitzz-network
+
 # =============================================================================
 # Shared Bridge Network
 # =============================================================================
