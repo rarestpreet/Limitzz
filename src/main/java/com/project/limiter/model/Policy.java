@@ -1,5 +1,7 @@
 package com.project.limiter.model;
 
+import com.project.limiter.model.protection.PolicyProtection;
+
 import com.project.limiter.config.AlgorithmConfig;
 import com.project.limiter.model.enums.AlgorithmType;
 import com.project.limiter.model.enums.FailMode;
@@ -58,4 +60,9 @@ public class Policy extends BaseModel {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 30)
     private PolicyStatus status;
+
+    /** Optional sensitive-route and signal-mode settings; null means defaults apply. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "protection", columnDefinition = "jsonb")
+    private PolicyProtection protection;
 }

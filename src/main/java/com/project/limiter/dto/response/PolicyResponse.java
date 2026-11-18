@@ -1,5 +1,8 @@
 package com.project.limiter.dto.response;
 
+import com.project.limiter.model.enums.SensitiveRouteCategory;
+import com.project.limiter.model.protection.PolicyProtection;
+
 import com.project.limiter.config.AlgorithmConfig;
 import com.project.limiter.model.enums.AlgorithmType;
 import com.project.limiter.model.enums.FailMode;
@@ -9,6 +12,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -30,4 +34,11 @@ public class PolicyResponse {
     private PolicyStatus status;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    /** Stored protection settings (null = defaults). */
+    private PolicyProtection protection;
+
+    /** Effective sensitive-route category (explicit setting or detected from the endpoint); null when not sensitive. */
+    @Setter
+    private SensitiveRouteCategory sensitiveCategory;
 }

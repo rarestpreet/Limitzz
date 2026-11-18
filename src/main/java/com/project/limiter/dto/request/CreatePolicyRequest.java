@@ -1,5 +1,7 @@
 package com.project.limiter.dto.request;
 
+import com.project.limiter.model.protection.PolicyProtection;
+
 import com.project.limiter.config.AlgorithmConfig;
 import com.project.limiter.model.enums.AlgorithmType;
 import com.project.limiter.model.enums.FailMode;
@@ -39,4 +41,10 @@ public class CreatePolicyRequest {
 
     @NotNull(message = "Fail mode is required")
     private FailMode failMode;
+
+    /**
+     * Optional sensitive-route and signal-mode settings.
+     */
+    @Valid
+    private PolicyProtection protection;
 }

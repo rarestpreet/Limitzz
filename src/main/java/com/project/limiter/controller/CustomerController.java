@@ -2,6 +2,8 @@ package com.project.limiter.controller;
 
 import com.project.limiter.dto.request.UpdateCustomerRequest;
 import com.project.limiter.dto.response.CustomerResponse;
+import com.project.limiter.dto.response.ProtectionSettingsResponse;
+import com.project.limiter.model.protection.TenantProtection;
 import com.project.limiter.exception.ResourceNotFoundException;
 import com.project.limiter.security.CustomerUserDetails;
 import com.project.limiter.service.CustomerService;
@@ -28,6 +30,27 @@ public class CustomerController {
             @AuthenticationPrincipal CustomerUserDetails principal) {
         UUID customerId = principal.getCustomer().getId();
         return ResponseEntity.ok(customerService.getCustomerProfile(customerId));
+    }
+
+    /**
+     * Get the authenticated tenant's protection settings: signal modes (off | shadow | enforce),
+     * global defaults, effective modes and the built-in sensitive route registry.
+     */
+    @GetMapping("/me/protection")
+    public ResponseEntity<ProtectionSettingsResponse> getProtectionSettings(
+            @AuthenticationPrincipal CustomerUserDetails principal) {
+        return ResponseEntity.ok(customerService.getProtectionSettings(principal.getCustomer().getId()));
+    }
+
+    /**
+     * Replace the authenticated tenant's signal modes; applies to all of the tenant's policies that do
+     * not set their own mode.
+     */
+    @PutMapping("/me/protection")
+    public ResponseEntity<ProtectionSettingsResponse> updateProtectionSettings(
+            @AuthenticationPrincipal CustomerUserDetails principal,
+            @RequestBody TenantProtection request) {
+        return ResponseEntity.ok(customerService.updateProtectionSettings(principal.getCustomer().getId(), request));
     }
 
     /**

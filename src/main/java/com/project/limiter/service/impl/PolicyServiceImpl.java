@@ -19,6 +19,7 @@ import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.repository.ProjectRepository;
 import com.project.limiter.service.PolicyService;
 import com.project.limiter.specification.PolicySpecification;
+import com.project.limiter.service.SensitiveRouteRegistry;
 import com.project.limiter.utils.EntityMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +39,7 @@ public class PolicyServiceImpl implements PolicyService {
     private final PolicyRepository policyRepository;
     private final ProjectRepository projectRepository;
     private final PolicyCacheService policyCacheService;
+    private final SensitiveRouteRegistry sensitiveRouteRegistry;
 
     @Override
     @Transactional
@@ -73,12 +75,13 @@ public class PolicyServiceImpl implements PolicyService {
                 .keyStrategy(request.getKeyStrategy())
                 .failMode(request.getFailMode())
                 .status(PolicyStatus.ACTIVE)
+                .protection(request.getProtection())
                 .build();
 
         Policy saved = policyRepository.save(policy);
         policyCacheService.put(saved);
         log.info("Policy created with ID: {}", saved.getId());
-        return EntityMapper.toPolicyResponse(saved);
+        return toResponse(saved);
     }
 
     @Override
@@ -94,7 +97,7 @@ public class PolicyServiceImpl implements PolicyService {
 
         Specification<Policy> spec = PolicySpecification.build(customerId, projectId, status, algorithmType, endpoint);
         Page<PolicyResponse> page = policyRepository.findAll(spec, pageable)
-                .map(EntityMapper::toPolicyResponse);
+                .map(this::toResponse);
         return PageResponse.from(page);
     }
 
@@ -105,7 +108,7 @@ public class PolicyServiceImpl implements PolicyService {
         Policy policy = policyRepository.findByIdAndProjectCustomerId(policyId, customerId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Policy not found with ID: " + policyId));
-        return EntityMapper.toPolicyResponse(policy);
+        return toResponse(policy);
     }
 
     @Override
@@ -143,12 +146,15 @@ public class PolicyServiceImpl implements PolicyService {
         policy.setKeyStrategy(request.getKeyStrategy());
         policy.setFailMode(request.getFailMode());
         policy.setStatus(request.getStatus());
+        if (request.getProtection() != null) {
+            policy.setProtection(request.getProtection());
+        }
         policy.markUpdatedAt();
 
         policyCacheService.evict(policy);
         Policy saved = policyRepository.save(policy);
         policyCacheService.put(saved);
-        return EntityMapper.toPolicyResponse(saved);
+        return toResponse(saved);
     }
 
     @Override
@@ -165,7 +171,7 @@ public class PolicyServiceImpl implements PolicyService {
         policy.markUpdatedAt();
         Policy saved = policyRepository.save(policy);
         policyCacheService.put(saved);
-        return EntityMapper.toPolicyResponse(saved);
+        return toResponse(saved);
     }
 
     @Override
@@ -195,5 +201,11 @@ public class PolicyServiceImpl implements PolicyService {
                     "algorithmType is ANCHORED_WINDOW but algorithmConfig does not contain valid anchored window fields " +
                     "(limit, windowMs)");
         }
+    }
+
+    private PolicyResponse toResponse(Policy policy) {
+        PolicyResponse response = EntityMapper.toPolicyResponse(policy);
+        response.setSensitiveCategory(sensitiveRouteRegistry.resolve(policy).orElse(null));
+        return response;
     }
 }

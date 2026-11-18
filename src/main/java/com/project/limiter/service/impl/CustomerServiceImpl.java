@@ -1,18 +1,27 @@
 package com.project.limiter.service.impl;
 
+import com.project.limiter.cache.TenantProtectionCacheService;
+import com.project.limiter.config.ProtectionProperties;
 import com.project.limiter.dto.request.UpdateCustomerRequest;
+import com.project.limiter.dto.response.ProtectionSettingsResponse;
 import com.project.limiter.dto.response.CustomerResponse;
 import com.project.limiter.exception.EmailAlreadyExistException;
 import com.project.limiter.exception.UserNotFoundException;
 import com.project.limiter.model.Customer;
 import com.project.limiter.model.enums.CustomerAccountStatus;
+import com.project.limiter.model.enums.SignalMode;
+import com.project.limiter.model.enums.SignalName;
+import com.project.limiter.model.protection.TenantProtection;
 import com.project.limiter.repository.CustomerRepository;
 import com.project.limiter.service.CustomerService;
+import com.project.limiter.service.SensitiveRouteRegistry;
 import com.project.limiter.utils.EntityMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -21,6 +30,9 @@ import java.util.UUID;
 public class CustomerServiceImpl implements CustomerService {
 
     private final CustomerRepository customerRepository;
+    private final ProtectionProperties protectionProperties;
+    private final SensitiveRouteRegistry sensitiveRouteRegistry;
+    private final TenantProtectionCacheService tenantProtectionCacheService;
 
     @Override
     public CustomerResponse getCustomerProfile(UUID id) {
@@ -59,5 +71,47 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setStatus(CustomerAccountStatus.TERMINATED);
         customer.markUpdatedAt();
         customerRepository.save(customer);
+    }
+
+    @Override
+    public ProtectionSettingsResponse getProtectionSettings(UUID id) {
+        Customer customer = customerRepository.findById(id)
+                .orElseThrow(() -> new UserNotFoundException("Customer not found with ID: " + id));
+        return toProtectionSettings(customer.getProtection());
+    }
+
+    @Override
+    public ProtectionSettingsResponse updateProtectionSettings(UUID id, TenantProtection protection) {
+        log.info("Updating protection settings for customer ID: {}", id);
+        Customer customer = customerRepository.findById(id)
+                .orElseThrow(() -> new UserNotFoundException("Customer not found with ID: " + id));
+        TenantProtection updated = protection != null ? protection : new TenantProtection();
+        if (updated.getSignalModes() == null) {
+            updated.setSignalModes(new EnumMap<>(SignalName.class));
+        }
+        customer.setProtection(updated);
+        customer.markUpdatedAt();
+        customerRepository.save(customer);
+        tenantProtectionCacheService.evict(id);
+        return toProtectionSettings(updated);
+    }
+
+    private ProtectionSettingsResponse toProtectionSettings(TenantProtection protection) {
+        Map<SignalName, SignalMode> tenantModes = new EnumMap<>(SignalName.class);
+        if (protection != null && protection.getSignalModes() != null) {
+            tenantModes.putAll(protection.getSignalModes());
+        }
+        Map<SignalName, SignalMode> defaults = new EnumMap<>(SignalName.class);
+        defaults.putAll(protectionProperties.getSignalDefaults());
+        Map<SignalName, SignalMode> effective = new EnumMap<>(SignalName.class);
+        for (SignalName signal : SignalName.values()) {
+            effective.put(signal, tenantModes.getOrDefault(signal, defaults.getOrDefault(signal, SignalMode.OFF)));
+        }
+        return ProtectionSettingsResponse.builder()
+                .signalModes(tenantModes)
+                .globalDefaults(defaults)
+                .effectiveModes(effective)
+                .sensitiveRoutes(sensitiveRouteRegistry.entries())
+                .build();
     }
 }

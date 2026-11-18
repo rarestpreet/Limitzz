@@ -43,6 +43,7 @@ public final class EntityMapper {
                 .status(policy.getStatus())
                 .createdAt(policy.getCreatedAt())
                 .updatedAt(policy.getUpdatedAt())
+                .protection(policy.getProtection())
                 .build();
     }
 
