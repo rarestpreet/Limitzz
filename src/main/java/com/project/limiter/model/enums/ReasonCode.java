@@ -1,0 +1,77 @@
+package com.project.limiter.model.enums;
+
+/**
+ * Machine-readable reasons attached to every /v1/check decision.
+ *
+ * Codes marked "emitted" are produced today. Codes marked "reserved" belong to roadmap features and are
+ * listed now so SDKs and dashboards can treat them as known values before those features ship.
+ * New codes are only ever added; existing codes are never renamed or removed.
+ */
+public enum ReasonCode {
+
+    // Rate limiting (emitted)
+    /** The policy's token bucket or window has no capacity left. */
+    RATE_LIMIT_EXCEEDED,
+    /** The stricter guard for a sensitive route (login, OTP, signup, reset, search, checkout) denied the request. */
+    SENSITIVE_ROUTE_GUARD,
+
+    // Plan quotas (emitted)
+    /** The API key used up its daily check allowance. */
+    QUOTA_DAILY_EXCEEDED,
+    /** The API key used up its lifetime check allowance. */
+    QUOTA_LIFETIME_EXCEEDED,
+
+    // Authentication and caller checks (emitted)
+    /** No X-API-Key header was sent. */
+    API_KEY_MISSING,
+    /** The API key is unknown, revoked, inactive or expired. */
+    API_KEY_INVALID,
+    /** The calling server's IP is not in the key's allowed server IPs. */
+    CALLER_IP_NOT_ALLOWED,
+
+    // Request and policy resolution (emitted)
+    /** The request body failed validation. */
+    INVALID_REQUEST,
+    /** No active policy matches the endpoint (and project, if given). */
+    POLICY_NOT_FOUND,
+    /** Several projects define the endpoint; the request must name projectId. */
+    POLICY_AMBIGUOUS,
+
+    // Degraded operation (emitted)
+    /** The rate-limit store is unavailable and the policy allows traffic through. */
+    SERVICE_DEGRADED_FAIL_OPEN,
+    /** The rate-limit store is unavailable and the policy blocks traffic. */
+    SERVICE_UNAVAILABLE_FAIL_CLOSED,
+    /** An unexpected server error prevented a decision. */
+    INTERNAL_ERROR,
+
+    // Reserved for roadmap features (not emitted yet)
+    /** Reserved (I5): many new guest identities from one IP range or device. */
+    IDENTITY_CHURN,
+    /** Reserved (I6): sign-up or free-tier abuse rules. */
+    FREE_TIER_ABUSE,
+    /** Reserved (I4): an operator deny rule matched. */
+    OVERRIDE_DENY,
+    /** Reserved (I4): an operator allow rule matched and skipped detection. */
+    OVERRIDE_ALLOW,
+    /** Reserved (A2): traffic deviates from the learned baseline. */
+    TRAFFIC_ANOMALY,
+    /** Reserved (A3): a temporary ban is active for this caller. */
+    TEMPORARY_BAN,
+    /** Reserved (A5): credential-stuffing pattern on an authentication route. */
+    CREDENTIAL_STUFFING,
+    /** Reserved (A6): sequential ID access or scanning pattern. */
+    ENUMERATION_SUSPECTED,
+    /** Reserved (A7): the caller belongs to an active red zone. */
+    RED_ZONE,
+    /** Reserved (A8): request shed during global overload. */
+    LOAD_SHED,
+    /** Reserved (D1): known bad network (Tor exit, scanner list, flagged ASN). */
+    IP_REPUTATION,
+    /** Reserved (D2): bot heuristics matched (headers, timing, honeypot). */
+    BOT_SIGNAL,
+    /** Reserved (D3): combined risk score above the block threshold. */
+    RISK_SCORE_HIGH,
+    /** Reserved (D4): the client must solve a challenge before retrying. */
+    CHALLENGE_REQUIRED
+}

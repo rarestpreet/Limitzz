@@ -1,5 +1,7 @@
 package com.project.limiter.exception;
 
+import com.project.limiter.utils.LogThrottle;
+
 import com.project.limiter.dto.response.Decision;
 import com.project.limiter.dto.response.ExceptionResponseDTO;
 import lombok.extern.slf4j.Slf4j;
@@ -21,9 +23,12 @@ import java.util.List;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private static final long CLIENT_ERROR_LOG_INTERVAL_MS = 60_000L;
+
+
     @ExceptionHandler(UserNotFoundException.class)
     public ResponseEntity<ExceptionResponseDTO> handleUserNotFoundException(UserNotFoundException ex) {
-        log.warn("User not found: {}", ex.getMessage());
+        warnThrottled("User not found: {}", ex.getMessage());
         ExceptionResponseDTO response = ExceptionResponseDTO.builder()
                 .status(HttpStatus.NOT_FOUND.value())
                 .error("User not found")
@@ -35,7 +40,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(EmailAlreadyExistException.class)
     public ResponseEntity<ExceptionResponseDTO> handleEmailAlreadyExistException(EmailAlreadyExistException ex) {
-        log.warn("Email already exists: {}", ex.getMessage());
+        warnThrottled("Email already exists: {}", ex.getMessage());
         ExceptionResponseDTO response = ExceptionResponseDTO.builder()
                 .status(HttpStatus.CONFLICT.value())
                 .error("Email already exists")
@@ -47,7 +52,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(InvalidOtpException.class)
     public ResponseEntity<ExceptionResponseDTO> handleInvalidOtpException(InvalidOtpException ex) {
-        log.warn("Invalid OTP received: {}", ex.getMessage());
+        warnThrottled("Invalid OTP received: {}", ex.getMessage());
         ExceptionResponseDTO response = ExceptionResponseDTO.builder()
                 .status(HttpStatus.BAD_REQUEST.value())
                 .error("Invalid OTP")
@@ -59,7 +64,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ExceptionResponseDTO> handleBadCredentialsException(BadCredentialsException ex) {
-        log.warn("Bad credentials: {}", ex.getMessage());
+        warnThrottled("Bad credentials: {}", ex.getMessage());
         ExceptionResponseDTO response = ExceptionResponseDTO.builder()
                 .status(HttpStatus.UNAUTHORIZED.value())
                 .error("Bad credentials")
@@ -71,7 +76,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TokenInvalidException.class)
     public ResponseEntity<ExceptionResponseDTO> handleTokenInvalidException(TokenInvalidException ex) {
-        log.warn("Token invalid: {}", ex.getMessage());
+        warnThrottled("Token invalid: {}", ex.getMessage());
         ExceptionResponseDTO response = ExceptionResponseDTO.builder()
                 .status(HttpStatus.UNAUTHORIZED.value())
                 .error("Token invalid")
@@ -83,7 +88,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ExceptionResponseDTO> handleResourceNotFoundException(ResourceNotFoundException ex) {
-        log.warn("Resource not found: {}", ex.getMessage());
+        warnThrottled("Resource not found: {}", ex.getMessage());
         ExceptionResponseDTO response = ExceptionResponseDTO.builder()
                 .status(HttpStatus.NOT_FOUND.value())
                 .error("Not Found")
@@ -95,7 +100,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DuplicateResourceException.class)
     public ResponseEntity<ExceptionResponseDTO> handleDuplicateResourceException(DuplicateResourceException ex) {
-        log.warn("Duplicate resource: {}", ex.getMessage());
+        warnThrottled("Duplicate resource: {}", ex.getMessage());
         ExceptionResponseDTO response = ExceptionResponseDTO.builder()
                 .status(HttpStatus.CONFLICT.value())
                 .error("Conflict")
@@ -107,7 +112,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(InvalidPolicyConfigurationException.class)
     public ResponseEntity<ExceptionResponseDTO> handleInvalidPolicyConfigurationException(InvalidPolicyConfigurationException ex) {
-        log.warn("Invalid policy configuration: {}", ex.getMessage());
+        warnThrottled("Invalid policy configuration: {}", ex.getMessage());
         ExceptionResponseDTO response = ExceptionResponseDTO.builder()
                 .status(HttpStatus.BAD_REQUEST.value())
                 .error("Invalid Policy Configuration")
@@ -119,7 +124,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ExceptionResponseDTO> handleValidationException(MethodArgumentNotValidException ex) {
-        log.warn("Validation failed: {}", ex.getMessage());
+        warnThrottled("Validation failed: {}", ex.getMessage());
         List<List<String>> fieldErrors = ex.getBindingResult().getFieldErrors().stream()
                 .map(error -> List.of(error.getField(), error.getDefaultMessage()))
                 .toList();
@@ -136,7 +141,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ExceptionResponseDTO> handleConstraintViolationException(ConstraintViolationException ex) {
-        log.warn("Constraint violation: {}", ex.getMessage());
+        warnThrottled("Constraint violation: {}", ex.getMessage());
         List<List<String>> fieldErrors = ex.getConstraintViolations().stream()
                 .map(v -> List.of(v.getPropertyPath().toString(), v.getMessage()))
                 .toList();
@@ -153,7 +158,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(RateLimitExceededException.class)
     public ResponseEntity<ExceptionResponseDTO> handleRateLimitExceededException(RateLimitExceededException ex) {
-        log.warn("Rate limit exceeded: {}", ex.getMessage());
+        warnThrottled("Rate limit exceeded: {}", ex.getMessage());
 
         String message = ex.getMessage();
         HttpHeaders headers = new HttpHeaders();
@@ -178,7 +183,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(QuotaExceededException.class)
     public ResponseEntity<ExceptionResponseDTO> handleQuotaExceededException(QuotaExceededException ex) {
-        log.warn("Plan quota exceeded: {}", ex.getMessage());
+        warnThrottled("Plan quota exceeded: {}", ex.getMessage());
         HttpHeaders headers = new HttpHeaders();
         if (ex.getRetryAfterSeconds() != null) {
             headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()));
@@ -194,7 +199,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ExceptionResponseDTO> handleIllegalArgumentException(IllegalArgumentException ex) {
-        log.warn("Bad request: {}", ex.getMessage());
+        warnThrottled("Bad request: {}", ex.getMessage());
         ExceptionResponseDTO response = ExceptionResponseDTO.builder()
                 .status(HttpStatus.BAD_REQUEST.value())
                 .error("Bad Request")
@@ -206,7 +211,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ExceptionResponseDTO> handleAccessDeniedException(AccessDeniedException ex) {
-        log.warn("Access denied: {}", ex.getMessage());
+        warnThrottled("Access denied: {}", ex.getMessage());
         String message = (ex.getMessage() != null && !ex.getMessage().isBlank())
                 ? ex.getMessage()
                 : "Access denied: You do not have permission to access this resource";
@@ -221,7 +226,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ExceptionResponseDTO> handleAuthenticationException(AuthenticationException ex) {
-        log.warn("Authentication failed: {}", ex.getMessage());
+        warnThrottled("Authentication failed: {}", ex.getMessage());
         ExceptionResponseDTO response = ExceptionResponseDTO.builder()
                 .status(HttpStatus.UNAUTHORIZED.value())
                 .error("Unauthorized")
@@ -233,7 +238,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ExceptionResponseDTO> handleNoResourceFoundException(NoResourceFoundException ex) {
-        log.warn("Resource not found: {}", ex.getMessage());
+        warnThrottled("Resource not found: {}", ex.getMessage());
         ExceptionResponseDTO response = ExceptionResponseDTO.builder()
                 .status(HttpStatus.NOT_FOUND.value())
                 .error("Not Found")
@@ -254,5 +259,18 @@ public class GlobalExceptionHandler {
                 .build();
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
     }
-}
 
+    /**
+     * Client errors repeat in floods (an attacker retrying a bad key, a client ignoring its quota). Log each
+     * kind of message at most once a minute; the per-request detail stays available at DEBUG.
+     */
+    private static void warnThrottled(String template, Object... args) {
+        // Keyed by message template, not by its arguments: rotating IPs or keys must not defeat the throttle
+        String key = template;
+        if (LogThrottle.shouldLog(key, CLIENT_ERROR_LOG_INTERVAL_MS)) {
+            log.warn(template, args);
+        } else if (log.isDebugEnabled()) {
+            log.debug(template, args);
+        }
+    }
+}

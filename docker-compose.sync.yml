@@ -6,6 +6,11 @@ services:
   db-sync:
     image: ${SYNC_PG_IMAGE:-postgres:17-alpine}
     container_name: limitzz-db-sync
+    logging:
+      driver: json-file
+      options:
+        max-size: ${LIMITZZ_LOG_MAX_SIZE:-10m}
+        max-file: ${LIMITZZ_LOG_MAX_FILES:-5}
     restart: unless-stopped
     entrypoint: ["sh", "/var/lib/limitzz/bin/db-sync.sh"]
     command: ["mirror-loop"]

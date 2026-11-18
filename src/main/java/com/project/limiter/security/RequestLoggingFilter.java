@@ -1,5 +1,7 @@
 package com.project.limiter.security;
 
+import com.project.limiter.utils.LogThrottle;
+
 import com.project.limiter.utils.ClientIpUtil;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -31,6 +33,8 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
         String uri = request.getRequestURI();
         String queryString = request.getQueryString();
         String fullPath = (queryString != null && !queryString.isBlank()) ? uri + "?" + queryString : uri;
+        // /v1/check is the hot path: one line per request at INFO would dominate CPU and disk under load
+        boolean hotPath = DecisionTraceFilter.isDecisionRequest(request);
 
         try {
             MDC.put("requestId", requestId);
@@ -38,7 +42,11 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
             MDC.put("requestMethod", method);
             MDC.put("requestURI", fullPath);
 
-            log.info("Incoming request from IP: {}", clientIp);
+            if (hotPath) {
+                log.debug("Incoming request from IP: {}", clientIp);
+            } else {
+                log.info("Incoming request from IP: {}", clientIp);
+            }
 
             filterChain.doFilter(request, response);
         } catch (Exception e) {
@@ -48,13 +56,30 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
             long duration = System.currentTimeMillis() - startTime;
             int status = response.getStatus();
 
-            if (status >= 400) {
+            if (hotPath) {
+                logDecisionCompletion(status, duration, clientIp);
+            } else if (status >= 400) {
                 log.warn("Completed with status {} in {} ms for IP: {}", status, duration, clientIp);
             } else {
                 log.info("Completed with status {} in {} ms for IP: {}", status, duration, clientIp);
             }
 
             MDC.clear();
+        }
+    }
+
+    /**
+     * Allowed and rate-limited checks are normal outcomes and go to DEBUG. Other failures (bad key, IP not
+     * allowed, quota, server errors) are logged at WARN at most once a minute per status.
+     */
+    private static void logDecisionCompletion(int status, long duration, String clientIp) {
+        if (status < 400 || status == 429) {
+            log.debug("Completed with status {} in {} ms for IP: {}", status, duration, clientIp);
+        } else if (LogThrottle.shouldLog("completed:" + status, 60_000L)) {
+            log.warn("Completed with status {} in {} ms for IP: {} (repeats within a minute are logged at DEBUG)",
+                    status, duration, clientIp);
+        } else {
+            log.debug("Completed with status {} in {} ms for IP: {}", status, duration, clientIp);
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.project.limiter.exception;
 
+import com.project.limiter.model.enums.ReasonCode;
+
 import lombok.Getter;
 
 /**
@@ -12,13 +14,20 @@ public class QuotaExceededException extends RuntimeException {
     /** Seconds until the quota resets, or null when it never resets (lifetime quotas, key counts). */
     private final Long retryAfterSeconds;
 
+    /** Which quota ran out, when known (API key daily or lifetime quota); null for other plan limits. */
+    private final ReasonCode reason;
+
     public QuotaExceededException(String message) {
-        super(message);
-        this.retryAfterSeconds = null;
+        this(message, null, null);
     }
 
     public QuotaExceededException(String message, Long retryAfterSeconds) {
+        this(message, retryAfterSeconds, null);
+    }
+
+    public QuotaExceededException(String message, Long retryAfterSeconds, ReasonCode reason) {
         super(message);
         this.retryAfterSeconds = retryAfterSeconds;
+        this.reason = reason;
     }
 }

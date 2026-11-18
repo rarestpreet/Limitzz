@@ -1,5 +1,7 @@
 package com.project.limiter.dto.response;
 
+import java.util.List;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -15,5 +17,12 @@ public class RateLimitCheckResponse {
     private Long remaining;
     private Long resetAfterMs;
     private Long retryAfterMs;
+    /** Primary reason of a denied or degraded decision (unchanged legacy field). */
     private String reason;
+
+    /** Identifier of this decision (ULID), also present in error responses and logs. */
+    private String decisionId;
+
+    /** All reason codes for this decision; empty for a normal allow. */
+    private List<String> reasons;
 }

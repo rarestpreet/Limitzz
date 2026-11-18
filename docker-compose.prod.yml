@@ -10,6 +10,16 @@
 # Blue slot:  backend-blue  (port 8081, container limitzz-backend-blue)
 # Green slot: backend-green (port 8082, container limitzz-backend-green)
 # =============================================================================
+# =============================================================================
+# Log rotation for every container: Docker keeps container output in json-file logs with no size limit
+# by default, so a busy backend could fill the EC2 disk between deploys.
+# =============================================================================
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: ${LIMITZZ_LOG_MAX_SIZE:-10m}
+    max-file: ${LIMITZZ_LOG_MAX_FILES:-5}
+
 services:
   # =========================================================================
   # Blue Slot: Limitzz Backend Application Service
@@ -17,6 +27,7 @@ services:
   backend-blue:
     image: ${BLUE_IMAGE:-ghcr.io/rarestpreet/limitzz:latest}
     container_name: limitzz-backend-blue
+    logging: *default-logging
     restart: unless-stopped
     ports:
       - "127.0.0.1:${BLUE_PORT:-8081}:${BLUE_PORT:-8081}"
@@ -48,6 +59,7 @@ services:
   backend-green:
     image: ${GREEN_IMAGE:-ghcr.io/rarestpreet/limitzz:latest}
     container_name: limitzz-backend-green
+    logging: *default-logging
     restart: unless-stopped
     ports:
       - "127.0.0.1:${GREEN_PORT:-8082}:${GREEN_PORT:-8082}"
@@ -79,6 +91,7 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: limitzz-postgres
+    logging: *default-logging
     restart: unless-stopped
     environment:
       POSTGRES_DB: limitzz_db
@@ -102,6 +115,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: limitzz-redis
+    logging: *default-logging
     restart: unless-stopped
     ports:
       - "127.0.0.1:6379:6379"
