@@ -1,7 +1,11 @@
 package com.project.limiter.service.impl;
 
+import com.project.limiter.algorithm.Algorithm;
 import com.project.limiter.algorithm.AnchoredWindowAlgorithm;
+import com.project.limiter.algorithm.RedisScriptRunner;
+import com.project.limiter.algorithm.ScriptCall;
 import com.project.limiter.algorithm.TokenBucketAlgorithm;
+import com.project.limiter.cache.PolicyCacheService;
 import com.project.limiter.config.AnchoredWindowConfig;
 import com.project.limiter.config.TokenBucketConfig;
 import com.project.limiter.dto.request.RateLimitCheckRequest;
@@ -9,49 +13,80 @@ import com.project.limiter.dto.response.Decision;
 import com.project.limiter.dto.response.RateLimitCheckResponse;
 import com.project.limiter.dto.response.RateLimitGatewayDecision;
 import com.project.limiter.exception.BadCredentialsException;
-import com.project.limiter.exception.RateLimitExceededException;
+import com.project.limiter.exception.QuotaExceededException;
 import com.project.limiter.exception.ResourceNotFoundException;
 import com.project.limiter.model.ApiKey;
 import com.project.limiter.model.Policy;
+import com.project.limiter.model.decision.DecisionTrace;
 import com.project.limiter.model.enums.AlgorithmType;
 import com.project.limiter.model.enums.FailMode;
 import com.project.limiter.model.enums.PolicyStatus;
+import com.project.limiter.model.enums.ReasonCode;
+import com.project.limiter.model.enums.SensitiveRouteCategory;
 import com.project.limiter.model.enums.ServiceName;
+import com.project.limiter.model.enums.SignalMode;
+import com.project.limiter.model.enums.SignalName;
+import com.project.limiter.model.protection.GuardLimit;
 import com.project.limiter.model.strategy.RateLimitContext;
 import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.service.ApiKeyService;
 import com.project.limiter.service.RateLimitGatewayService;
+import com.project.limiter.service.SensitiveRouteRegistry;
 import com.project.limiter.service.ServiceHealthRegistry;
+import com.project.limiter.service.SignalModeResolver;
 import com.project.limiter.utils.IpAddressMatcherUtil;
+import com.project.limiter.utils.LogSanitizer;
+import com.project.limiter.utils.LogThrottle;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.project.limiter.cache.PolicyCacheService;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
 
+    private static final long REJECTION_LOG_INTERVAL_MS = 60_000L;
+    private static final long OUTAGE_LOG_INTERVAL_MS = 10_000L;
+
     private final ApiKeyService apiKeyService;
     private final PolicyRepository policyRepository;
     private final TokenBucketAlgorithm tokenBucketAlgorithm;
     private final AnchoredWindowAlgorithm anchoredWindowAlgorithm;
+    private final RedisScriptRunner scriptRunner;
     private final ServiceHealthRegistry serviceHealthRegistry;
     private final PolicyCacheService policyCacheService;
+    private final SensitiveRouteRegistry sensitiveRouteRegistry;
+    private final SignalModeResolver signalModeResolver;
+
+    /** Sensitive-route guard planned for this request (null when the signal is off or the route is not sensitive). */
+    private record GuardPlan(SensitiveRouteCategory category, SignalMode mode, GuardLimit limit, String bucketKey) {
+    }
 
     @Override
     @Transactional
-    public RateLimitGatewayDecision checkRateLimit(String rawApiKey, RateLimitCheckRequest request, String callerIp) {
-        // 1. Authenticate API Key
-        ApiKey apiKey = apiKeyService.validateApiKey(rawApiKey);
+    public RateLimitGatewayDecision checkRateLimit(String rawApiKey, RateLimitCheckRequest request, String callerIp,
+                                                   DecisionTrace trace) {
+        DecisionTrace decisionTrace = trace != null ? trace : new DecisionTrace();
+
+        // 1. Authenticate API key (no Redis access; quota is enforced in the pipeline below)
+        if (rawApiKey == null || rawApiKey.isBlank()) {
+            decisionTrace.add(ReasonCode.API_KEY_MISSING);
+            throw new BadCredentialsException("Missing 'X-API-Key' header");
+        }
+        ApiKey apiKey = apiKeyService.authenticateApiKey(rawApiKey.trim());
         if (apiKey == null) {
-            log.warn("Invalid, expired, or inactive API key provided for rate limit check");
+            if (LogThrottle.shouldLog("invalid-key", OUTAGE_LOG_INTERVAL_MS)) {
+                log.warn("Invalid, expired, or inactive API key provided for rate limit check (caller {}; further ones within 10s are not logged)", callerIp);
+            }
+            decisionTrace.add(ReasonCode.API_KEY_INVALID);
             throw new BadCredentialsException("Invalid, expired, or inactive API key");
         }
 
@@ -59,17 +94,20 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
         // the customer's end user and is caller-controlled, so it must never grant access to a stolen key.
         if (apiKey.getAllowedIps() != null && !apiKey.getAllowedIps().isBlank()) {
             if (callerIp == null || !IpAddressMatcherUtil.matches(callerIp, apiKey.getAllowedIps())) {
-                log.warn("Access Denied: Calling IP '{}' is not authorized by API key '{}' IP whitelist ({})",
-                        callerIp, apiKey.getPrefix(), apiKey.getAllowedIps());
+                if (LogThrottle.shouldLog("ip-denied:" + apiKey.getPrefix(), REJECTION_LOG_INTERVAL_MS)) {
+                    log.warn("Access Denied: Calling IP '{}' is not authorized by API key '{}' IP whitelist ({})",
+                            callerIp, apiKey.getPrefix(), apiKey.getAllowedIps());
+                }
+                decisionTrace.add(ReasonCode.CALLER_IP_NOT_ALLOWED);
                 throw new AccessDeniedException(
                         "Calling IP " + (callerIp != null ? callerIp : "unknown") + " is not authorized for this API key");
             }
         }
 
-        // 2. Resolve Policy
-        Policy policy = resolvePolicy(apiKey, request);
+        // 2. Resolve policy
+        Policy policy = resolvePolicy(apiKey, request, decisionTrace);
 
-        // 3. Extract Target Key via KeyStrategy
+        // 3. Extract target key via KeyStrategy
         RateLimitContext context = RateLimitContext.builder()
                 .clientIp(request.getClientIp())
                 .userId(request.getUserId())
@@ -81,55 +119,110 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
         String targetKey = policy.getKeyStrategy().resolveKey(context);
         String bucketKey = policy.getId() + ":" + targetKey;
         long limit = getLimit(policy);
+        GuardPlan guard = planGuard(policy, apiKey, request, callerIp);
 
         // Check health registry before invoking Redis
         if (!serviceHealthRegistry.isServiceUp(ServiceName.REDIS)) {
-            log.warn("Redis is DOWN in ServiceHealthRegistry. Fast-failing with policy failMode: {}",
-                    policy.getFailMode());
-            return handleRedisFailure(policy, limit);
+            if (LogThrottle.shouldLog("redis-down", OUTAGE_LOG_INTERVAL_MS)) {
+                log.warn("Redis is DOWN in ServiceHealthRegistry. Fast-failing with policy failMode: {}", policy.getFailMode());
+            }
+            return handleRedisFailure(policy, limit, decisionTrace);
         }
 
-        // 4. Execute Algorithm with Circuit Breaker / FailMode fallback
+        // 4. One Redis round-trip: quota bookkeeping, the policy's algorithm and (if active) the sensitive-route guard
+        List<ScriptCall> calls = new ArrayList<>(3);
+        calls.add(apiKeyService.prepareQuotaCheck(apiKey));
+        calls.add(prepareAlgorithm(policy, bucketKey));
+        if (guard != null) {
+            calls.add(anchoredWindowAlgorithm.prepare(guard.bucketKey(), guard.limit().getLimit(), guard.limit().getWindowMs()));
+        }
+
+        List<Object> results;
         Decision decision;
+        Decision guardDecision = null;
         try {
-            if (policy.getAlgorithmType() == AlgorithmType.TOKEN_BUCKET) {
-                decision = tokenBucketAlgorithm.resolveRequest(bucketKey, policy.getAlgorithmConfig());
-            } else if (policy.getAlgorithmType() == AlgorithmType.ANCHORED_WINDOW) {
-                decision = anchoredWindowAlgorithm.resolveRequest(bucketKey, policy.getAlgorithmConfig());
-            } else {
-                throw new IllegalStateException("Unsupported algorithm type: " + policy.getAlgorithmType());
-            }
-        } catch (RateLimitExceededException ex) {
-            decision = ex.getDecision();
-            if (decision == null) {
-                decision = Decision.builder().allowed(false).remaining(0L).cooldownPeriod(1000L).build();
+            results = scriptRunner.executeAll(calls);
+            decision = Algorithm.decode(results.get(1), policy.getAlgorithmType().name());
+            if (guard != null) {
+                guardDecision = Algorithm.decode(results.get(2), "SensitiveRouteGuard");
             }
         } catch (Exception ex) {
-            log.error(
-                    "Redis error while evaluating rate limit for bucketKey: {}. Marking REDIS down. Applying failMode: {}",
-                    bucketKey, policy.getFailMode(), ex);
+            if (LogThrottle.shouldLog("redis-error", OUTAGE_LOG_INTERVAL_MS)) {
+                log.error("Redis error while evaluating rate limit for bucketKey: {}. Marking REDIS down. Applying failMode: {}",
+                        bucketKey, policy.getFailMode(), ex);
+            }
             serviceHealthRegistry.recordFailure(ServiceName.REDIS, ex.getMessage());
-            return handleRedisFailure(policy, limit);
+            return handleRedisFailure(policy, limit, decisionTrace);
         }
 
-        // 5. Build Decision Result
+        // 5. Plan quotas come first: an exhausted key is refused regardless of the rate limit
+        try {
+            apiKeyService.enforceQuota(apiKey, results.get(0));
+        } catch (QuotaExceededException ex) {
+            decisionTrace.add(ex.getReason());
+            throw ex;
+        }
+
+        // 6. Combine the policy decision with the guard
         boolean allowed = decision.isAllowed();
+        long reportedLimit = limit;
         long remaining = Math.max(0L, decision.getRemaining());
         long cooldownMs = Math.max(0L, decision.getCooldownPeriod());
+        if (!allowed) {
+            decisionTrace.add(ReasonCode.RATE_LIMIT_EXCEEDED);
+        }
+
+        if (guardDecision != null && !guardDecision.isAllowed()) {
+            long guardCooldownMs = Math.max(0L, guardDecision.getCooldownPeriod());
+            if (guard.mode() == SignalMode.ENFORCE) {
+                decisionTrace.add(ReasonCode.SENSITIVE_ROUTE_GUARD);
+                if (allowed) {
+                    // The guard is what refused the request, so report the guard's allowance
+                    allowed = false;
+                    reportedLimit = guard.limit().getLimit();
+                    remaining = 0L;
+                    cooldownMs = guardCooldownMs;
+                } else {
+                    cooldownMs = Math.max(cooldownMs, guardCooldownMs);
+                }
+                if (LogThrottle.shouldLog(guard.bucketKey(), guard.limit().getWindowMs())) {
+                    log.warn("Sensitive route guard ({}) denied requests for policy {} (limit {} per {} ms, caller {})",
+                            guard.category(), policy.getId(), guard.limit().getLimit(), guard.limit().getWindowMs(),
+                            LogSanitizer.pseudonymize(guard.bucketKey()));
+                }
+            } else if (LogThrottle.shouldLog(guard.bucketKey(), guard.limit().getWindowMs())) {
+                // SHADOW: record what would have happened, never change the response
+                log.info("[shadow] Sensitive route guard ({}) would deny requests for policy {} (limit {} per {} ms, caller {}); decision {} unchanged",
+                        guard.category(), policy.getId(), guard.limit().getLimit(), guard.limit().getWindowMs(),
+                        LogSanitizer.pseudonymize(guard.bucketKey()), decisionTrace.getDecisionId());
+            }
+        }
+
+        // 7. Build decision result
         long resetSeconds = Math.max(1L, (long) Math.ceil(cooldownMs / 1000.0));
         Long retryAfterSeconds = allowed ? null : resetSeconds;
+        List<String> reasons = decisionTrace.reasonNames();
 
         RateLimitCheckResponse body = RateLimitCheckResponse.builder()
                 .allowed(allowed)
                 .remaining(remaining)
                 .resetAfterMs(cooldownMs)
                 .retryAfterMs(allowed ? null : cooldownMs)
-                .reason(allowed ? null : "RATE_LIMIT_EXCEEDED")
+                .reason(allowed || reasons.isEmpty() ? null : reasons.get(0))
+                .decisionId(decisionTrace.getDecisionId())
+                .reasons(reasons)
                 .build();
+
+        if (log.isDebugEnabled()) {
+            log.debug("Decision {} on endpoint '{}' (user {}, client {}, project {}) -> allowed={}, remaining={}/{}, reasons={}",
+                    decisionTrace.getDecisionId(), request.getEndpoint(), LogSanitizer.pseudonymize(request.getUserId()),
+                    LogSanitizer.pseudonymize(request.getClientIp()), request.getProjectId(), allowed, remaining,
+                    reportedLimit, reasons);
+        }
 
         return RateLimitGatewayDecision.builder()
                 .allowed(allowed)
-                .limit(limit)
+                .limit(reportedLimit)
                 .remaining(remaining)
                 .resetSeconds(resetSeconds)
                 .retryAfterSeconds(retryAfterSeconds)
@@ -138,7 +231,44 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                 .build();
     }
 
-    private Policy resolvePolicy(ApiKey apiKey, RateLimitCheckRequest request) {
+    private ScriptCall prepareAlgorithm(Policy policy, String bucketKey) {
+        if (policy.getAlgorithmType() == AlgorithmType.TOKEN_BUCKET) {
+            return tokenBucketAlgorithm.prepare(bucketKey, policy.getAlgorithmConfig());
+        }
+        if (policy.getAlgorithmType() == AlgorithmType.ANCHORED_WINDOW) {
+            return anchoredWindowAlgorithm.prepare(bucketKey, policy.getAlgorithmConfig());
+        }
+        throw new IllegalStateException("Unsupported algorithm type: " + policy.getAlgorithmType());
+    }
+
+    /**
+     * Plans the sensitive-route guard: only for sensitive routes and only when the signal is not OFF for
+     * this policy / tenant. Counted per end user: the clientIp the customer sends, else the userId, else
+     * the calling server's IP, shared across all of the tenant's routes of the same category.
+     */
+    private GuardPlan planGuard(Policy policy, ApiKey apiKey, RateLimitCheckRequest request, String callerIp) {
+        Optional<SensitiveRouteCategory> category = sensitiveRouteRegistry.resolve(policy);
+        if (category.isEmpty()) {
+            return null;
+        }
+        SignalMode mode = signalModeResolver.resolve(SignalName.SENSITIVE_ROUTE_GUARD, policy, apiKey.getCustomer().getId());
+        if (mode == SignalMode.OFF) {
+            return null;
+        }
+        String identity;
+        if (request.getClientIp() != null && !request.getClientIp().isBlank()) {
+            identity = "ip:" + request.getClientIp().trim();
+        } else if (request.getUserId() != null && !request.getUserId().isBlank()) {
+            identity = "user:" + request.getUserId().trim();
+        } else {
+            identity = "caller:" + callerIp;
+        }
+        GuardLimit limit = sensitiveRouteRegistry.guardFor(policy, category.get());
+        String bucketKey = "guard:" + apiKey.getCustomer().getId() + ":" + category.get() + ":" + identity;
+        return new GuardPlan(category.get(), mode, limit, bucketKey);
+    }
+
+    private Policy resolvePolicy(ApiKey apiKey, RateLimitCheckRequest request, DecisionTrace trace) {
         if (request.getProjectId() != null) {
             Policy cached = policyCacheService.getByProjectAndEndpoint(request.getProjectId(), request.getEndpoint()).orElse(null);
             if (cached != null) {
@@ -146,12 +276,10 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
             }
 
             Policy policy = policyRepository.findByProjectIdAndEndpointAndStatus(
-                    request.getProjectId(), request.getEndpoint(), PolicyStatus.ACTIVE)
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "No active rate limit policy found for endpoint '" + request.getEndpoint()
-                                    + "' in project ID: " + request.getProjectId()));
+                    request.getProjectId(), request.getEndpoint(), PolicyStatus.ACTIVE).orElse(null);
 
-            if (!policy.getProject().getCustomer().getId().equals(apiKey.getCustomer().getId())) {
+            if (policy == null || !policy.getProject().getCustomer().getId().equals(apiKey.getCustomer().getId())) {
+                trace.add(ReasonCode.POLICY_NOT_FOUND);
                 throw new ResourceNotFoundException(
                         "No active rate limit policy found for endpoint '" + request.getEndpoint() + "' in project ID: "
                                 + request.getProjectId());
@@ -169,11 +297,13 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                 apiKey.getCustomer().getId(), request.getEndpoint(), PolicyStatus.ACTIVE);
 
         if (policies.isEmpty()) {
+            trace.add(ReasonCode.POLICY_NOT_FOUND);
             throw new ResourceNotFoundException(
                     "No active rate limit policy configured for endpoint: " + request.getEndpoint());
         }
 
         if (policies.size() > 1) {
+            trace.add(ReasonCode.POLICY_AMBIGUOUS);
             throw new IllegalArgumentException(
                     "Multiple projects define endpoint '" + request.getEndpoint()
                             + "'. Please specify 'projectId' in request.");
@@ -193,8 +323,9 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
         return 0L;
     }
 
-    private RateLimitGatewayDecision handleRedisFailure(Policy policy, long limit) {
+    private RateLimitGatewayDecision handleRedisFailure(Policy policy, long limit, DecisionTrace trace) {
         if (policy.getFailMode() == FailMode.FAIL_OPEN) {
+            trace.add(ReasonCode.SERVICE_DEGRADED_FAIL_OPEN);
             return RateLimitGatewayDecision.builder()
                     .allowed(true)
                     .limit(limit)
@@ -207,25 +338,29 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                             .remaining(1L)
                             .resetAfterMs(0L)
                             .retryAfterMs(null)
-                            .reason("SERVICE_DEGRADED_FAIL_OPEN")
-                            .build())
-                    .build();
-        } else {
-            return RateLimitGatewayDecision.builder()
-                    .allowed(false)
-                    .limit(limit)
-                    .remaining(0L)
-                    .resetSeconds(5L)
-                    .retryAfterSeconds(5L)
-                    .degraded(true)
-                    .responseBody(RateLimitCheckResponse.builder()
-                            .allowed(false)
-                            .remaining(0L)
-                            .resetAfterMs(5000L)
-                            .retryAfterMs(5000L)
-                            .reason("SERVICE_UNAVAILABLE_FAIL_CLOSED")
+                            .reason(ReasonCode.SERVICE_DEGRADED_FAIL_OPEN.name())
+                            .decisionId(trace.getDecisionId())
+                            .reasons(trace.reasonNames())
                             .build())
                     .build();
         }
+        trace.add(ReasonCode.SERVICE_UNAVAILABLE_FAIL_CLOSED);
+        return RateLimitGatewayDecision.builder()
+                .allowed(false)
+                .limit(limit)
+                .remaining(0L)
+                .resetSeconds(5L)
+                .retryAfterSeconds(5L)
+                .degraded(true)
+                .responseBody(RateLimitCheckResponse.builder()
+                        .allowed(false)
+                        .remaining(0L)
+                        .resetAfterMs(5000L)
+                        .retryAfterMs(5000L)
+                        .reason(ReasonCode.SERVICE_UNAVAILABLE_FAIL_CLOSED.name())
+                        .decisionId(trace.getDecisionId())
+                        .reasons(trace.reasonNames())
+                        .build())
+                .build();
     }
 }

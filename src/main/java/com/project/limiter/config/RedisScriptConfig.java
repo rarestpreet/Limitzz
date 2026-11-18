@@ -26,4 +26,20 @@ public class RedisScriptConfig {
         script.setResultType(List.class);
         return script;
     }
+
+    @Bean
+    public RedisScript<List> apiKeyQuotaScript() {
+        DefaultRedisScript<List> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("scripts/api_key_quota.lua"));
+        script.setResultType(List.class);
+        return script;
+    }
+
+    @Bean
+    public RedisScript<Long> incrementScript() {
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("scripts/increment.lua"));
+        script.setResultType(Long.class);
+        return script;
+    }
 }

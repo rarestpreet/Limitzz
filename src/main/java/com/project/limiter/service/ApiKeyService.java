@@ -1,5 +1,7 @@
 package com.project.limiter.service;
 
+import com.project.limiter.algorithm.ScriptCall;
+
 import com.project.limiter.dto.request.CreateApiKeyRequest;
 import com.project.limiter.dto.request.UpdateApiKeyRequest;
 import com.project.limiter.dto.response.ApiKeyCreatedResponse;
@@ -25,5 +27,18 @@ public interface ApiKeyService {
 
     void revokeApiKey(UUID customerId, UUID keyId);
 
+    /**
+     * Authenticates the key and enforces its plan quotas in one step (one Redis round-trip).
+     * Returns null for an unknown, inactive, expired or wrong key; throws QuotaExceededException when a quota is used up.
+     */
     ApiKey validateApiKey(String rawApiKey);
+
+    /** Authenticates the key only (no Redis access). Returns null for an unknown, inactive, expired or wrong key. */
+    ApiKey authenticateApiKey(String rawApiKey);
+
+    /** Prepares the quota bookkeeping script for an authenticated key, so it can be pipelined with other calls. */
+    ScriptCall prepareQuotaCheck(ApiKey apiKey);
+
+    /** Interprets the quota script result; throws QuotaExceededException (with its reason) when a quota is used up. */
+    void enforceQuota(ApiKey apiKey, Object quotaScriptResult);
 }

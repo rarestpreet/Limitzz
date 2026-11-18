@@ -1,6 +1,9 @@
 package com.project.limiter.service.impl;
 
+import com.project.limiter.algorithm.Algorithm;
 import com.project.limiter.algorithm.AnchoredWindowAlgorithm;
+import com.project.limiter.algorithm.RedisScriptRunner;
+import com.project.limiter.algorithm.ScriptCall;
 import com.project.limiter.algorithm.TokenBucketAlgorithm;
 import com.project.limiter.config.AlgorithmConfig;
 import com.project.limiter.config.RateLimiterLimitsProperties;
@@ -9,7 +12,6 @@ import com.project.limiter.dto.request.RateLimitTestRequest;
 import com.project.limiter.dto.response.Decision;
 import com.project.limiter.dto.response.PolicyResponse;
 import com.project.limiter.exception.QuotaExceededException;
-import com.project.limiter.exception.RateLimitExceededException;
 import com.project.limiter.model.Policy;
 import com.project.limiter.model.enums.AlgorithmType;
 import com.project.limiter.model.enums.FailMode;
@@ -20,9 +22,10 @@ import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.service.RateLimiterTestService;
 import com.project.limiter.service.ServiceHealthRegistry;
 import com.project.limiter.utils.EntityMapper;
+import com.project.limiter.utils.LogThrottle;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
@@ -39,7 +42,8 @@ public class RateLimiterTestServiceImpl implements RateLimiterTestService {
     private final ServiceHealthRegistry serviceHealthRegistry;
     private final PolicyRepository policyRepository;
     private final PolicyCacheService policyCacheService;
-    private final RedisTemplate<String, Object> redisTemplate;
+    private final RedisScriptRunner scriptRunner;
+    private final RedisScript<Long> incrementScript;
     private final RateLimiterLimitsProperties limitsProperties;
 
     private volatile List<PolicyResponse> cachedDemoPolicies = null;
@@ -67,11 +71,6 @@ public class RateLimiterTestServiceImpl implements RateLimiterTestService {
         String sanitizedIp = (clientIp != null && !clientIp.isBlank()) ? clientIp.trim() : "anonymous";
         String guestIdentifier = (guestId != null && !guestId.isBlank()) ? guestId.trim() : "anon";
         String guestQuotaKey = "quota:guest:" + sanitizedIp + ":" + guestIdentifier;
-        Long guestCount = redisTemplate.opsForValue().increment(guestQuotaKey);
-        if (guestCount != null && guestCount > guestLifetimeQuota) {
-            log.warn("Guest lifetime quota exceeded for {}: count {}", guestQuotaKey, guestCount);
-            throw new QuotaExceededException("This device has used its " + guestLifetimeQuota + " free demo checks. Create a free account to keep testing.");
-        }
 
         // 2. Resolve DB Policy (using in-memory policy cache first, fallback to DB)
         Policy dbPolicy = null;
@@ -141,25 +140,30 @@ public class RateLimiterTestServiceImpl implements RateLimiterTestService {
 
         String isolatedBucketKey = "test:demo:" + dbPolicy.getId() + ":" + resolvedKey;
 
-        Decision decision;
+        // One Redis round-trip: guest quota counter and the demo policy's algorithm
+        ScriptCall algorithmCall = (type == AlgorithmType.TOKEN_BUCKET)
+                ? tokenBucketAlgorithm.prepare(isolatedBucketKey, config)
+                : anchoredWindowAlgorithm.prepare(isolatedBucketKey, config);
+        List<Object> results;
         try {
-            if (type == AlgorithmType.TOKEN_BUCKET) {
-                decision = tokenBucketAlgorithm.resolveRequest(isolatedBucketKey, config);
-            } else {
-                decision = anchoredWindowAlgorithm.resolveRequest(isolatedBucketKey, config);
-            }
-        } catch (RateLimitExceededException ex) {
-            decision = ex.getDecision();
-            if (decision == null) {
-                decision = Decision.builder().allowed(false).remaining(0L).cooldownPeriod(1000L).build();
-            }
+            results = scriptRunner.executeAll(List.of(
+                    new ScriptCall(incrementScript, List.of(guestQuotaKey), List.of()),
+                    algorithmCall));
         } catch (Exception ex) {
             log.error("Redis failure during free rate limit check. Marking REDIS down: {}", ex.getMessage());
             serviceHealthRegistry.recordFailure(ServiceName.REDIS, ex.getMessage());
             return executeFailSafe(failMode);
         }
 
-        return decision;
+        long guestCount = ((Number) results.get(0)).longValue();
+        if (guestCount > guestLifetimeQuota) {
+            if (LogThrottle.shouldLog(guestQuotaKey, 60_000L)) {
+                log.warn("Guest lifetime quota exceeded for {}: count {}", guestQuotaKey, guestCount);
+            }
+            throw new QuotaExceededException("This device has used its " + guestLifetimeQuota + " free demo checks. Create a free account to keep testing.");
+        }
+
+        return Algorithm.decode(results.get(1), type.name());
     }
 
     private Decision executeFailSafe(FailMode failMode) {

@@ -1,5 +1,7 @@
 package com.project.limiter.service.impl;
 
+import com.project.limiter.algorithm.RedisScriptRunner;
+import com.project.limiter.algorithm.ScriptCall;
 import com.project.limiter.config.RateLimiterLimitsProperties;
 import com.project.limiter.dto.request.CreateApiKeyRequest;
 import com.project.limiter.dto.request.UpdateApiKeyRequest;
@@ -11,6 +13,7 @@ import com.project.limiter.exception.ResourceNotFoundException;
 import com.project.limiter.model.ApiKey;
 import com.project.limiter.model.Customer;
 import com.project.limiter.model.enums.ApiKeyStatus;
+import com.project.limiter.model.enums.ReasonCode;
 import com.project.limiter.repository.ApiKeyRepository;
 import com.project.limiter.repository.CustomerRepository;
 import com.project.limiter.cache.ApiKeyCacheService;
@@ -20,12 +23,13 @@ import com.project.limiter.specification.ApiKeySpecification;
 import com.project.limiter.utils.EntityMapper;
 import com.project.limiter.utils.HashUtil;
 import com.project.limiter.utils.IpAddressMatcherUtil;
+import com.project.limiter.utils.LogThrottle;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +42,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -47,10 +52,16 @@ public class ApiKeyServiceImpl implements ApiKeyService {
 
     private final ApiKeyRepository apiKeyRepository;
     private final CustomerRepository customerRepository;
-    private final RedisTemplate<String, Object> redisTemplate;
     private final RateLimiterLimitsProperties limitsProperties;
     private final ApiKeyCacheService apiKeyCacheService;
-    private final ApiKeyUsageTracker apiKeyUsageTracker;
+    private final RedisScriptRunner scriptRunner;
+    private final RedisScript<List> apiKeyQuotaScript;
+
+    // Status values returned by scripts/api_key_quota.lua
+    private static final long QUOTA_LIFETIME_EXHAUSTED = 1L;
+    private static final long QUOTA_DAILY_EXHAUSTED = 2L;
+    // One warning per key per minute while a quota stays exhausted
+    private static final long QUOTA_LOG_INTERVAL_MS = 60_000L;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
@@ -217,6 +228,17 @@ public class ApiKeyServiceImpl implements ApiKeyService {
     @Override
     @Transactional(readOnly = true)
     public ApiKey validateApiKey(String rawApiKey) {
+        ApiKey apiKey = authenticateApiKey(rawApiKey);
+        if (apiKey == null) {
+            return null;
+        }
+        enforceQuota(apiKey, scriptRunner.execute(prepareQuotaCheck(apiKey)));
+        return apiKey;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ApiKey authenticateApiKey(String rawApiKey) {
         if (rawApiKey == null || rawApiKey.isBlank()) {
             return null;
         }
@@ -263,35 +285,51 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         if (!MessageDigest.isEqual(expectedHashBytes, actualHashBytes)) {
             return null;
         }
+        return apiKey;
+    }
 
-        long lifetimeQuota = limitsProperties.getApiKey().getLifetimeQuota();
-        long pendingBuffer = apiKeyUsageTracker.getPendingUsage(apiKey.getId());
-        long currentTotalUsage = apiKey.getUsage() + pendingBuffer;
-        if (currentTotalUsage >= lifetimeQuota) {
-            log.warn("Free tier quota exceeded: API key '{}' reached lifetime limit of {} requests", apiKey.getPrefix(), lifetimeQuota);
-            throw new QuotaExceededException("API key lifetime quota of " + lifetimeQuota + " checks used up. Create a new key or contact support.");
-        }
-
-        // Check daily quota in Redis
-        long dailyQuota = limitsProperties.getApiKey().getDailyQuota();
+    @Override
+    public ScriptCall prepareQuotaCheck(ApiKey apiKey) {
         String today = LocalDate.now(ZoneOffset.UTC).toString();
         String dailyKey = "quota:key:daily:" + apiKey.getPrefix() + ":" + today;
-        Long dailyCount = redisTemplate.opsForValue().increment(dailyKey);
-        if (dailyCount != null && dailyCount == 1L) {
-            redisTemplate.expire(dailyKey, Duration.ofDays(1));
+        return new ScriptCall(
+                apiKeyQuotaScript,
+                List.of(ApiKeyUsageTracker.BUFFER_KEY, ApiKeyUsageTracker.LAST_USED_KEY, dailyKey),
+                List.of(
+                        apiKey.getId().toString(),
+                        String.valueOf(apiKey.getUsage()),
+                        String.valueOf(limitsProperties.getApiKey().getLifetimeQuota()),
+                        String.valueOf(limitsProperties.getApiKey().getDailyQuota()),
+                        String.valueOf(Duration.ofDays(1).getSeconds()),
+                        String.valueOf(System.currentTimeMillis())));
+    }
+
+    @Override
+    public void enforceQuota(ApiKey apiKey, Object quotaScriptResult) {
+        if (!(quotaScriptResult instanceof List<?> values) || values.size() < 3) {
+            throw new IllegalStateException("Unexpected response from API key quota Redis script");
         }
-        if (dailyCount != null && dailyCount > dailyQuota) {
-            log.warn("Free tier daily quota exceeded: API key '{}' reached daily limit of {} requests", apiKey.getPrefix(), dailyQuota);
+        long status = ((Number) values.get(0)).longValue();
+        if (status == QUOTA_LIFETIME_EXHAUSTED) {
+            long lifetimeQuota = limitsProperties.getApiKey().getLifetimeQuota();
+            if (LogThrottle.shouldLog("quota-lifetime:" + apiKey.getPrefix(), QUOTA_LOG_INTERVAL_MS)) {
+                log.warn("Free tier quota exceeded: API key '{}' reached lifetime limit of {} requests", apiKey.getPrefix(), lifetimeQuota);
+            }
+            throw new QuotaExceededException(
+                    "API key lifetime quota of " + lifetimeQuota + " checks used up. Create a new key or contact support.",
+                    null, ReasonCode.QUOTA_LIFETIME_EXCEEDED);
+        }
+        if (status == QUOTA_DAILY_EXHAUSTED) {
+            long dailyQuota = limitsProperties.getApiKey().getDailyQuota();
+            if (LogThrottle.shouldLog("quota-daily:" + apiKey.getPrefix(), QUOTA_LOG_INTERVAL_MS)) {
+                log.warn("Free tier daily quota exceeded: API key '{}' reached daily limit of {} requests", apiKey.getPrefix(), dailyQuota);
+            }
             long secondsUntilReset = Duration.between(
                     ZonedDateTime.now(ZoneOffset.UTC),
                     LocalDate.now(ZoneOffset.UTC).plusDays(1).atStartOfDay(ZoneOffset.UTC)).getSeconds();
             throw new QuotaExceededException(
                     "API key daily quota of " + dailyQuota + " checks used up. Resets at 00:00 UTC.",
-                    Math.max(1, secondsUntilReset));
+                    Math.max(1, secondsUntilReset), ReasonCode.QUOTA_DAILY_EXCEEDED);
         }
-
-        // Buffer usage in Redis memory; periodically flushed to PostgreSQL in bulk by scheduler
-        apiKeyUsageTracker.recordUsage(apiKey.getId());
-        return apiKey;
     }
 }

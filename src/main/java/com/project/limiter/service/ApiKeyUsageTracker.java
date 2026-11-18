@@ -17,8 +17,10 @@ import java.util.*;
 @RequiredArgsConstructor
 public class ApiKeyUsageTracker {
 
-    private static final String BUFFER_KEY = "usage:apikey:buffer";
-    private static final String LAST_USED_KEY = "usage:apikey:last_used";
+    /** Redis hash of pending (not yet flushed) usage per API key id. */
+    public static final String BUFFER_KEY = "usage:apikey:buffer";
+    /** Redis hash of last-used epoch milliseconds per API key id. */
+    public static final String LAST_USED_KEY = "usage:apikey:last_used";
     private static final String SQL_BULK_UPDATE =
             "UPDATE api_keys SET usage = usage + ?, last_used_at = ?, updated_at = NOW() WHERE id = ?";
 

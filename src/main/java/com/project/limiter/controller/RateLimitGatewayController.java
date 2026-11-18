@@ -3,7 +3,7 @@ package com.project.limiter.controller;
 import com.project.limiter.dto.request.RateLimitCheckRequest;
 import com.project.limiter.dto.response.RateLimitCheckResponse;
 import com.project.limiter.dto.response.RateLimitGatewayDecision;
-import com.project.limiter.exception.BadCredentialsException;
+import com.project.limiter.model.decision.DecisionTrace;
 import com.project.limiter.service.RateLimitGatewayService;
 import com.project.limiter.utils.ClientIpUtil;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,16 +33,9 @@ public class RateLimitGatewayController {
             @Valid @RequestBody RateLimitCheckRequest request,
             HttpServletRequest servletRequest) {
 
-        if (rawApiKey == null || rawApiKey.isBlank()) {
-            throw new BadCredentialsException("Missing 'X-API-Key' header");
-        }
-
         String callerIp = ClientIpUtil.extractClientIp(servletRequest);
-        RateLimitGatewayDecision decision = rateLimitGatewayService.checkRateLimit(rawApiKey.trim(), request, callerIp);
-
-        log.info("Rate limit check on endpoint '{}' (userId='{}', clientIp='{}', projectId='{}') -> allowed={}, remaining={}/{}",
-                request.getEndpoint(), request.getUserId(), request.getClientIp(), request.getProjectId(),
-                decision.isAllowed(), decision.getRemaining(), decision.getLimit());
+        DecisionTrace trace = (DecisionTrace) servletRequest.getAttribute(DecisionTrace.REQUEST_ATTRIBUTE);
+        RateLimitGatewayDecision decision = rateLimitGatewayService.checkRateLimit(rawApiKey, request, callerIp, trace);
 
         HttpHeaders headers = new HttpHeaders();
         if (decision.getLimit() != null) {
