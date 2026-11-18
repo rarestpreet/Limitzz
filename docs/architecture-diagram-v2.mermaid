@@ -2,7 +2,7 @@ flowchart TD
     Client[Customer Application / Browser]
 
     subgraph Ingress["Ingress & Blue-Green Traffic Routing"]
-        Nginx["Nginx Reverse Proxy\n(Active upstream: Blue 8081 / Green 8082)"]
+        Nginx["Nginx Reverse Proxy\n(Active upstream: Blue 8081 / Green 8082)\nX-Forwarded-For replaced with the real client address"]
     end
 
     subgraph API_Layer["API & Ingress Security Layer"]
@@ -15,7 +15,10 @@ flowchart TD
         PolicyResolver["Policy Resolver\n(load policy for project+endpoint)"]
         KeyResolver["Key Resolver\n(apply keyStrategy -> build bucket key)"]
         CircuitBreaker{"Redis Circuit Breaker\nCLOSED / OPEN / HALF_OPEN"}
-        AlgoEngine["Algorithm Engine"]
+        GuardPlanner["Sensitive Route Guard\n(registry: login, OTP, signup, reset, search, checkout)"]
+        ModeResolver{"Signal mode\npolicy > tenant > global\nOFF / SHADOW / ENFORCE"}
+        AlgoEngine["Script Runner\n(one round-trip: quota + algorithm + guard)"]
+        QuotaScript["API Key Quota\n(Lua script: daily + lifetime + usage)"]
         TokenBucket["Token Bucket\n(Lua script)"]
         AnchoredWindow["Anchored Window\n(Lua script)"]
         FailModeCheck{"Redis unreachable\ncheck policy.failMode"}
@@ -40,10 +43,11 @@ flowchart TD
         Redis[("Redis (cloud, or EC2 when cloud Redis is down)\nBuckets, Sessions, Lockouts & Daily Quotas")]
         KeyCache["ApiKeyCacheService\n(L1 in-memory + negative cache)"]
         PolicyCache["PolicyCacheService\n(L1 in-memory policy cache)"]
+        TenantCache["TenantProtectionCache\n(tenant signal modes, 60s TTL)"]
     end
 
     subgraph Async["Async / Non-blocking Path"]
-        Queue["Message Queue\n(Kafka/RabbitMQ)"]
+        Queue["Decision Log Queue\n(planned: in-process batch writer)"]
         UsageWorker["Usage & Analytics Worker"]
         NotifyWorker["Notification Worker"]
         AnalyticsDB[("Analytics Store\ne.g. ClickHouse/Timescale")]
@@ -69,14 +73,20 @@ flowchart TD
     PolicyResolver -->|"cache hit"| PolicyCache
     PolicyResolver -.->|"cache miss"| Postgres
     PolicyResolver --> KeyResolver
-    KeyResolver --> CircuitBreaker
+    KeyResolver --> GuardPlanner
+    GuardPlanner -->|"sensitive route"| ModeResolver
+    ModeResolver -->|"tenant modes"| TenantCache
+    ModeResolver -->|"SHADOW or ENFORCE: add guard script"| CircuitBreaker
+    GuardPlanner -->|"not sensitive or OFF"| CircuitBreaker
 
     CircuitBreaker -->|"CLOSED: Redis healthy"| AlgoEngine
     AlgoEngine --> TokenBucket
     AlgoEngine --> AnchoredWindow
+    AlgoEngine --> QuotaScript
+    QuotaScript --> Redis
     TokenBucket --> Redis
     AnchoredWindow --> Redis
-    Redis -->|"ALLOW/DENY/REJECT + remaining/retry"| Controller
+    Redis -->|"quota status, decision, guard decision\n(shadow guard: logged only)"| Controller
 
     CircuitBreaker -->|"OPEN: Redis down"| FailModeCheck
     FailModeCheck -->|"FAIL_CLOSED"| DenyAll["Return DENY\n(no Redis dependency)"]
@@ -90,7 +100,7 @@ flowchart TD
     KeySweeper -->|"scan expired keys (every 60s)"| Postgres
     KeySweeper -->|"evict expired keys"| KeyCache
 
-    Controller -->|"decision response"| Client
+    Controller -->|"decision response + decisionId + reason codes"| Client
 
     Controller -.->|"async event, non-blocking"| Queue
     Queue --> UsageWorker

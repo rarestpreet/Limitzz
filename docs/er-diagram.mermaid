@@ -10,6 +10,7 @@ erDiagram
         string password
         string status
         string registrationFingerprint
+        jsonb protection "tenant signal modes (off, shadow, enforce)"
         timestamp createdAt
         timestamp updatedAt
     }
@@ -33,6 +34,7 @@ erDiagram
         jsonb keyStrategy
         string failMode "FAIL_OPEN or FAIL_CLOSED, used when Redis is down"
         string status
+        jsonb protection "sensitive route category, guard override, signal modes"
         timestamp createdAt
         timestamp updatedAt
     }
