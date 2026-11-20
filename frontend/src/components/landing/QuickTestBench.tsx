@@ -7,6 +7,8 @@ import { DecisionResult, TestRateLimitRequest, TrialRateLimitRequest } from '../
 import { Policy } from '../../types/policy';
 import { useAuth } from '../../context/AuthContext';
 import { usePlanLimits } from '../../hooks/usePlanLimits';
+import { CopyButton } from '../ui/CopyButton';
+import { describeReason } from '../../utils/protection';
 import { SectionHead } from '../fx/SectionHead';
 import {
   Play,
@@ -49,6 +51,8 @@ export interface BatchItemResult {
   latencyMs?: number;
   bucketKey: string;
   timestamp?: string;
+  decisionId?: string;
+  reasons?: string[];
 }
 
 export interface TestBatchRun {
@@ -328,6 +332,8 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
         latencyMs: result.latencyMs,
         bucketKey: result.bucketKey || resolvedBucketKey,
         timestamp: result.timestamp,
+        decisionId: result.decisionId,
+        reasons: result.reasons,
       };
       const allowedCount = result.decision === 'ALLOW' ? 1 : 0;
       const deniedCount = result.decision !== 'ALLOW' ? 1 : 0;
@@ -432,6 +438,8 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
               latencyMs: res.latencyMs,
               bucketKey: res.bucketKey || resolvedBucketKey,
               timestamp: res.timestamp,
+              decisionId: res.decisionId,
+              reasons: res.reasons,
             };
             return {
               ...b,
@@ -550,6 +558,8 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
             latencyMs: res.latencyMs,
             bucketKey: res.bucketKey || resolvedBucketKey,
             timestamp: res.timestamp,
+            decisionId: res.decisionId,
+            reasons: res.reasons,
           };
           return {
             ...b,
@@ -1091,8 +1101,17 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
                               {ev.decision === 'ALLOW' ? '200' : '429'}
                             </span>
                           )}
-                          <span className="text-[#8f8a85] truncate">
-                            {ev.status === 'PENDING' ? '' : ev.decision === 'ALLOW' ? 'allowed' : ev.status === 'ERROR' ? 'request failed' : 'limit reached'}
+                          <span
+                            className="text-[#8f8a85] truncate"
+                            title={ev.reasons && ev.reasons.length > 0 ? ev.reasons.map(r => `${r}: ${describeReason(r)}`).join('\n') : undefined}
+                          >
+                            {ev.status === 'PENDING'
+                              ? ''
+                              : ev.status === 'ERROR'
+                                ? 'request failed'
+                                : ev.reasons && ev.reasons.length > 0
+                                  ? ev.reasons.join(', ')
+                                  : ev.decision === 'ALLOW' ? 'allowed' : 'limit reached'}
                           </span>
                           <span className="flex items-center gap-3 justify-self-end">
                             {ev.status === 'PENDING' ? (
@@ -1103,6 +1122,9 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
                                   {ev.remaining ?? 0} left
                                 </span>
                                 <span className="text-[#77716c] w-14 text-right tabular-nums">{ev.latencyMs ?? 0}ms</span>
+                                {ev.decisionId && (
+                                  <CopyButton value={ev.decisionId} label={`Copy decision ID ${ev.decisionId}`} className="!px-1.5 !py-0.5" />
+                                )}
                               </>
                             )}
                           </span>

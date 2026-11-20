@@ -47,6 +47,8 @@ export async function checkRateLimit(apiKey: string, payload: GatewayCheckReques
     latencyMs,
     timestamp: new Date().toISOString(),
     endpoint: payload.endpoint,
+    decisionId: typeof data.decisionId === 'string' ? data.decisionId : undefined,
+    reasons: Array.isArray(data.reasons) ? data.reasons : undefined,
   };
 }
 
@@ -159,6 +161,8 @@ export async function trialRateLimitCheck(
     latencyMs,
     timestamp: new Date().toISOString(),
     bucketKey: payload.bucketKey,
+    decisionId: typeof data.decisionId === 'string' ? data.decisionId : undefined,
+    reasons: Array.isArray(data.reasons) ? data.reasons : undefined,
   };
 }
 

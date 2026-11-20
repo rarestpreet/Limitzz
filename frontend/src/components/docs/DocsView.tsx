@@ -2,12 +2,30 @@ import React, { useEffect, useState } from 'react';
 import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { DOC_LANGUAGES, DocLanguage, integrationSnippet } from './integrationSnippets';
 import { usePlanLimits } from '../../hooks/usePlanLimits';
+import { describeReason } from '../../utils/protection';
 
 interface DocsViewProps {
   onNavigate: (view: 'keys' | 'policies' | 'landing') => void;
 }
 
 const API_BASE = (import.meta.env.VITE_BASE_URL || '').trim().replace(/\/$/, '') || window.location.origin;
+
+/** Reason codes the check API returns today, with their HTTP status. */
+const REASON_ROWS: [string, string][] = [
+  ['RATE_LIMIT_EXCEEDED', '429'],
+  ['SENSITIVE_ROUTE_GUARD', '429'],
+  ['QUOTA_DAILY_EXCEEDED', '403'],
+  ['QUOTA_LIFETIME_EXCEEDED', '403'],
+  ['CALLER_IP_NOT_ALLOWED', '403'],
+  ['API_KEY_MISSING', '401'],
+  ['API_KEY_INVALID', '401'],
+  ['INVALID_REQUEST', '400'],
+  ['POLICY_AMBIGUOUS', '400'],
+  ['POLICY_NOT_FOUND', '404'],
+  ['SERVICE_DEGRADED_FAIL_OPEN', '200'],
+  ['SERVICE_UNAVAILABLE_FAIL_CLOSED', '429'],
+  ['INTERNAL_ERROR', '5xx'],
+];
 
 const TOC = [
   { id: 'overview', label: 'Overview' },
@@ -390,6 +408,37 @@ export const DocsView: React.FC<DocsViewProps> = ({ onNavigate }) => {
               keeps your API available. <strong className="text-[#f43f5e]">Block</strong> keeps it protected. Either way the response
               carries <C>X-RateLimit-Degraded: true</C> so you can log it.
             </p>
+
+            <h3 className="field-label !text-[#f2efe9] mt-2">Sensitive routes</h3>
+            <p>
+              Attackers go after a few kinds of routes first. When a policy’s endpoint looks like one of them, Limitzz adds a
+              stricter extra limit per end user on top of the policy, shared across all your routes of the same kind (for
+              example every login endpoint). It counts the <C>clientIp</C> you send, else the <C>userId</C>, else your
+              server’s IP.
+            </p>
+            <Table
+              head={['Route kind', 'Recognised from', 'Default allowance per end user']}
+              rows={[
+                ['Login', <><C>/login</C>, <C>/signin</C>, <C>/auth/token</C></>, '10 per minute'],
+                ['One-time codes', <><C>/otp</C>, <C>/mfa</C>, <C>/verify-code</C></>, '5 per 5 minutes'],
+                ['Sign-up', <><C>/signup</C>, <C>/register</C></>, '5 per hour'],
+                ['Password reset', <><C>/forgot-password</C>, <C>/password/reset</C></>, '5 per hour'],
+                ['Search', <><C>/search</C>, <C>/autocomplete</C></>, '120 per minute'],
+                ['Checkout & payments', <><C>/checkout</C>, <C>/payments</C></>, '30 per minute'],
+              ]}
+            />
+            <p>
+              Each policy can pick the route kind itself, opt out, or set its own allowance. The protection has three modes,
+              set for your whole account in Policy Studio or per policy:
+            </p>
+            <Table
+              head={['Mode', 'What happens']}
+              rows={[
+                ['Off', 'No extra limit.'],
+                ['Shadow (default)', 'Counted and recorded, never blocks. Use it to see what would be refused before you turn it on.'],
+                ['Enforce', <>Callers over the allowance get a <C>429</C> with <C>Retry-After</C> and reason <C>SENSITIVE_ROUTE_GUARD</C>.</>],
+              ]}
+            />
           </DocSection>
 
           {/* 06 Check API */}
@@ -419,7 +468,8 @@ X-RateLimit-Limit: 40
 X-RateLimit-Remaining: 39
 X-RateLimit-Reset: 1
 
-{ "allowed": true, "remaining": 39, "resetAfterMs": 1000, "retryAfterMs": null, "reason": null }`}
+{ "allowed": true, "remaining": 39, "resetAfterMs": 1000, "retryAfterMs": null, "reason": null,
+  "decisionId": "01JD3Z8X6Q4M2N7R5T9V0W1Y2K", "reasons": [] }`}
             />
 
             <h3 className="field-label !text-[#f2efe9] mt-2">Response: limited</h3>
@@ -431,7 +481,8 @@ X-RateLimit-Remaining: 0
 X-RateLimit-Reset: 1
 Retry-After: 1
 
-{ "allowed": false, "remaining": 0, "resetAfterMs": 1000, "retryAfterMs": 1000, "reason": "RATE_LIMIT_EXCEEDED" }`}
+{ "allowed": false, "remaining": 0, "resetAfterMs": 1000, "retryAfterMs": 1000, "reason": "RATE_LIMIT_EXCEEDED",
+  "decisionId": "01JD3Z8XA1B2C3D4E5F6G7H8J9", "reasons": ["RATE_LIMIT_EXCEEDED"] }`}
             />
 
             <h3 className="field-label !text-[#f2efe9] mt-2">Headers</h3>
@@ -446,15 +497,16 @@ Retry-After: 1
               ]}
             />
 
-            <h3 className="field-label !text-[#f2efe9] mt-2">Reasons</h3>
+            <h3 className="field-label !text-[#f2efe9] mt-2">Decision ID and reasons</h3>
+            <p>
+              Every response, including errors, carries a <C>decisionId</C> and a <C>reasons</C> list (empty when the request
+              is simply allowed). Log the <C>decisionId</C> with your request: quote it when you contact support and we can
+              see exactly what was decided and why. Handle unknown reason codes generically; new ones are added as protection
+              grows.
+            </p>
             <Table
-              head={['reason', 'When']}
-              rows={[
-                [<C>null</C>, 'Allowed normally.'],
-                [<C>RATE_LIMIT_EXCEEDED</C>, 'The caller used up their allowance.'],
-                [<C>SERVICE_DEGRADED_FAIL_OPEN</C>, 'No decision could be made; allowed because the policy is set to Allow.'],
-                [<C>SERVICE_UNAVAILABLE_FAIL_CLOSED</C>, 'No decision could be made; blocked because the policy is set to Block.'],
-              ]}
+              head={['Reason', 'Status', 'Meaning']}
+              rows={REASON_ROWS.map(([code, status]) => [<C>{code}</C>, status, describeReason(code)])}
             />
 
             <h3 className="field-label !text-[#f2efe9] mt-2">Errors</h3>
@@ -484,7 +536,8 @@ Retry-After: 1
             <CodeBlock
               label="Error body"
               code={`{ "status": 404, "timestamp": "2026-10-24 12:00:00", "error": "Not Found",
-  "message": "No active rate limit policy configured for endpoint: /api/orders", "fieldErrors": null }`}
+  "message": "No active rate limit policy configured for endpoint: /api/orders", "fieldErrors": null,
+  "decisionId": "01JD3Z8XC9D8E7F6G5H4J3K2M1", "reasons": ["POLICY_NOT_FOUND"] }`}
             />
             <Callout>
               <C>429</C> is about <em>your</em> users: pass it on to them. <C>403 Quota Exceeded</C> is about <em>your</em> Limitzz

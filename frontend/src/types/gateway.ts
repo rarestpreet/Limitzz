@@ -30,6 +30,10 @@ export interface DecisionResult {
   timestamp: string;
   endpoint?: string;
   bucketKey?: string;
+  /** Identifier of the decision (quote it in support requests). */
+  decisionId?: string;
+  /** Reason codes; empty for a normal allow. */
+  reasons?: string[];
 }
 
 export interface GatewayCheckRequest {
