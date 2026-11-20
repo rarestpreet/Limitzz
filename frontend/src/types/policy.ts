@@ -5,6 +5,26 @@ export type PolicyStatus = 'ACTIVE' | 'INACTIVE' | 'TERMINATED';
 export type KeyComponent = 'USER_ID' | 'IP' | 'ENDPOINT';
 export type KeyStrategyType = 'IP' | 'USER_ID' | 'USER' | 'ENDPOINT' | 'CUSTOM' | 'COMPOSITE';
 
+export type SensitiveRouteCategory = 'AUTH_LOGIN' | 'AUTH_OTP' | 'AUTH_SIGNUP' | 'PASSWORD_RESET' | 'SEARCH' | 'CHECKOUT' | 'NONE';
+export type SignalMode = 'OFF' | 'SHADOW' | 'ENFORCE';
+export type SignalName = 'SENSITIVE_ROUTE_GUARD';
+
+/** Per-caller fixed-window allowance of the sensitive-route guard. */
+export interface GuardLimit {
+  limit: number;
+  windowMs: number;
+}
+
+/**
+ * Optional per-policy protection settings. sensitiveCategory: omitted = detect from the endpoint,
+ * NONE = opt out. guard: overrides the category default. signalModes: overrides tenant / global modes.
+ */
+export interface PolicyProtection {
+  sensitiveCategory?: SensitiveRouteCategory | null;
+  guard?: GuardLimit | null;
+  signalModes?: Partial<Record<SignalName, SignalMode>>;
+}
+
 export interface TokenBucketConfig {
   capacity: number;
   refillRate: number;
@@ -38,6 +58,10 @@ export interface Policy {
   status: PolicyStatus;
   createdAt: string;
   updatedAt?: string;
+  /** Stored protection settings (null = defaults). */
+  protection?: PolicyProtection | null;
+  /** Effective sensitive-route category (explicit or detected), null when not sensitive. */
+  sensitiveCategory?: SensitiveRouteCategory | null;
 }
 
 export interface CreatePolicyRequest {
@@ -47,6 +71,7 @@ export interface CreatePolicyRequest {
   algorithmConfig: TokenBucketConfig | AnchoredWindowConfig;
   keyStrategy: KeyStrategyConfig;
   failMode: FailMode;
+  protection?: PolicyProtection;
 }
 
 export interface UpdatePolicyRequest {
@@ -57,6 +82,8 @@ export interface UpdatePolicyRequest {
   keyStrategy: KeyStrategyConfig;
   failMode: FailMode;
   status: PolicyStatus;
+  /** Omitted = keep the current settings; {} = reset to defaults. */
+  protection?: PolicyProtection;
 }
 
 export interface PolicyQuery {

@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { createPolicy } from '../../api/policies';
-import { AlgorithmType, CreatePolicyRequest, FailMode, KeyStrategyConfig, Policy } from '../../types/policy';
+import { AlgorithmType, CreatePolicyRequest, FailMode, KeyStrategyConfig, Policy, PolicyProtection } from '../../types/policy';
+import { ProtectionSettings } from '../../types/protection';
+import { isEmptyProtection } from '../../utils/protection';
+import { SensitiveRouteFields } from './SensitiveRouteFields';
 import { Layers, X, AlertCircle, ShieldAlert, Cpu } from 'lucide-react';
 import { LIMIT_TYPE_HINT } from '../../utils/policyFormat';
 import { KeyStrategySelector } from './KeyStrategySelector';
@@ -11,6 +14,8 @@ interface PolicyBuilderModalProps {
   projectName: string;
   onClose: () => void;
   onPolicyCreated: (policy: Policy) => void;
+  /** Account protection settings (registry and inherited mode); optional. */
+  protectionSettings?: ProtectionSettings | null;
 }
 
 export const PolicyBuilderModal: React.FC<PolicyBuilderModalProps> = ({
@@ -19,6 +24,7 @@ export const PolicyBuilderModal: React.FC<PolicyBuilderModalProps> = ({
   projectName,
   onClose,
   onPolicyCreated,
+  protectionSettings,
 }) => {
   const [name, setName] = useState('');
   const [endpoint, setEndpoint] = useState('');
@@ -37,6 +43,7 @@ export const PolicyBuilderModal: React.FC<PolicyBuilderModalProps> = ({
   // Key Strategy & FailMode
   const [keyStrategy, setKeyStrategy] = useState<KeyStrategyConfig>({ type: 'IP' });
   const [failMode, setFailMode] = useState<FailMode>('FAIL_OPEN');
+  const [protection, setProtection] = useState<PolicyProtection>({});
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +72,7 @@ export const PolicyBuilderModal: React.FC<PolicyBuilderModalProps> = ({
           },
       keyStrategy,
       failMode,
+      ...(isEmptyProtection(protection) ? {} : { protection }),
     };
 
     try {
@@ -245,6 +253,8 @@ export const PolicyBuilderModal: React.FC<PolicyBuilderModalProps> = ({
 
           {/* Key Strategy */}
           <KeyStrategySelector value={keyStrategy} onChange={setKeyStrategy} />
+
+          <SensitiveRouteFields endpoint={endpoint} value={protection} onChange={setProtection} settings={protectionSettings} />
 
           {/* Fail Mode */}
           <div className="flex flex-col gap-1.5">

@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { updatePolicy } from '../../api/policies';
-import { AlgorithmType, FailMode, KeyStrategyConfig, Policy, PolicyStatus, UpdatePolicyRequest } from '../../types/policy';
+import { AlgorithmType, FailMode, KeyStrategyConfig, Policy, PolicyProtection, PolicyStatus, UpdatePolicyRequest } from '../../types/policy';
+import { ProtectionSettings } from '../../types/protection';
+import { isEmptyProtection } from '../../utils/protection';
+import { SensitiveRouteFields } from './SensitiveRouteFields';
 import { Edit3, X, AlertCircle, ShieldAlert } from 'lucide-react';
 import { LIMIT_TYPE_HINT } from '../../utils/policyFormat';
 import { KeyStrategySelector } from './KeyStrategySelector';
@@ -11,6 +14,8 @@ interface EditPolicyModalProps {
   projectName: string;
   onClose: () => void;
   onPolicyUpdated: (updated: Policy) => void;
+  /** Account protection settings (registry and inherited mode); optional. */
+  protectionSettings?: ProtectionSettings | null;
 }
 
 export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
@@ -19,6 +24,7 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
   projectName,
   onClose,
   onPolicyUpdated,
+  protectionSettings,
 }) => {
   const [name, setName] = useState('');
   const [endpoint, setEndpoint] = useState('');
@@ -38,6 +44,7 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
   const [keyStrategy, setKeyStrategy] = useState<KeyStrategyConfig>({ type: 'IP' });
   const [failMode, setFailMode] = useState<FailMode>('FAIL_OPEN');
   const [status, setStatus] = useState<PolicyStatus>('ACTIVE');
+  const [protection, setProtection] = useState<PolicyProtection>({});
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +71,7 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
       setKeyStrategy(policy.keyStrategy || { type: 'IP' });
       setFailMode(policy.failMode || 'FAIL_OPEN');
       setStatus(policy.status || 'ACTIVE');
+      setProtection({ ...(policy.protection ?? {}), signalModes: { ...(policy.protection?.signalModes ?? {}) } });
       setError(null);
     }
   }, [policy, isOpen]);
@@ -93,6 +101,8 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
       keyStrategy,
       failMode,
       status,
+      // Omitted when nothing was ever set, so untouched policies keep protection = null
+      ...(isEmptyProtection(protection) && !policy.protection ? {} : { protection }),
     };
 
     try {
@@ -288,6 +298,8 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
 
           {/* Key Strategy Selector */}
           <KeyStrategySelector value={keyStrategy} onChange={setKeyStrategy} />
+
+          <SensitiveRouteFields endpoint={endpoint} value={protection} onChange={setProtection} settings={protectionSettings} />
 
           {/* Failure Semantics & Status */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
