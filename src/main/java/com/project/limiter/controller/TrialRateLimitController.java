@@ -1,5 +1,9 @@
 package com.project.limiter.controller;
 
+import com.project.limiter.model.decision.DecisionTrace;
+import com.project.limiter.utils.LogSanitizer;
+import jakarta.servlet.http.HttpServletRequest;
+
 import com.project.limiter.dto.request.TrialCheckRequest;
 import com.project.limiter.dto.response.RateLimitCheckResponse;
 import com.project.limiter.dto.response.TrialRateLimitDecision;
@@ -27,13 +31,16 @@ public class TrialRateLimitController {
     public ResponseEntity<RateLimitCheckResponse> checkTrialRateLimit(
             @RequestHeader(value = "X-API-Key", required = false) String rawApiKey,
             @AuthenticationPrincipal CustomerUserDetails principal,
-            @Valid @RequestBody TrialCheckRequest request) {
+            @Valid @RequestBody TrialCheckRequest request,
+            HttpServletRequest servletRequest) {
 
         Customer customer = (principal != null) ? principal.getCustomer() : null;
-        TrialRateLimitDecision decision = trialRateLimitService.checkTrialRateLimit(customer, rawApiKey, request);
+        DecisionTrace trace = (DecisionTrace) servletRequest.getAttribute(DecisionTrace.REQUEST_ATTRIBUTE);
+        TrialRateLimitDecision decision = trialRateLimitService.checkTrialRateLimit(customer, rawApiKey, request, trace);
 
-        log.info("Trial rate limit check on endpoint '{}' (policyId='{}', userId='{}', clientIp='{}', customerId='{}') -> allowed={}, remaining={}/{}",
-                request.getEndpoint(), request.getPolicyId(), request.getUserId(), request.getClientIp(),
+        log.info("Trial rate limit check on endpoint '{}' (policyId='{}', user {}, client {}, customerId='{}') -> allowed={}, remaining={}/{}",
+                request.getEndpoint(), request.getPolicyId(), LogSanitizer.pseudonymize(request.getUserId()),
+                LogSanitizer.pseudonymize(request.getClientIp()),
                 customer != null ? customer.getId() : "anonymous",
                 decision.isAllowed(), decision.getRemaining(), decision.getLimit());
 

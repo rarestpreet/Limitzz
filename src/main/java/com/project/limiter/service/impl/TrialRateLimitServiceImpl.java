@@ -15,9 +15,11 @@ import com.project.limiter.exception.RateLimitExceededException;
 import com.project.limiter.model.ApiKey;
 import com.project.limiter.model.Customer;
 import com.project.limiter.model.Policy;
+import com.project.limiter.model.decision.DecisionTrace;
 import com.project.limiter.model.enums.AlgorithmType;
 import com.project.limiter.model.enums.FailMode;
 import com.project.limiter.model.enums.PolicyStatus;
+import com.project.limiter.model.enums.ReasonCode;
 import com.project.limiter.model.enums.ServiceName;
 import com.project.limiter.model.strategy.RateLimitContext;
 import com.project.limiter.repository.PolicyRepository;
@@ -45,7 +47,9 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
     private final PolicyCacheService policyCacheService;
 
     @Override
-    public TrialRateLimitDecision checkTrialRateLimit(Customer authenticatedCustomer, String rawApiKey, TrialCheckRequest request) {
+    public TrialRateLimitDecision checkTrialRateLimit(Customer authenticatedCustomer, String rawApiKey, TrialCheckRequest request,
+                                                      DecisionTrace trace) {
+        DecisionTrace decisionTrace = trace != null ? trace : new DecisionTrace();
         // 1. Authenticate customer via API Key or Bearer Session Token
         Customer customer = resolveCustomer(authenticatedCustomer, rawApiKey);
 
@@ -150,7 +154,7 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
         // Pre-check Redis Health before remote invocation
         if (!serviceHealthRegistry.isServiceUp(ServiceName.REDIS)) {
             log.warn("Redis is DOWN in ServiceHealthRegistry. Applying fail-safe mode {} for trial check", failMode);
-            return handleTrialFailSafe(customer, failMode, configuredLimit);
+            return handleTrialFailSafe(customer, failMode, configuredLimit, decisionTrace);
         }
 
         Decision decision;
@@ -168,7 +172,7 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
         } catch (Exception ex) {
             log.error("Redis failure during trial rate limit check. Marking REDIS down: {}", ex.getMessage());
             serviceHealthRegistry.recordFailure(ServiceName.REDIS, ex.getMessage());
-            return handleTrialFailSafe(customer, failMode, configuredLimit);
+            return handleTrialFailSafe(customer, failMode, configuredLimit, decisionTrace);
         }
 
         // 5. Build decision result
@@ -177,6 +181,9 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
         long cooldownMs = Math.max(0L, decision.getCooldownPeriod());
         long resetSeconds = Math.max(1L, (long) Math.ceil(cooldownMs / 1000.0));
         Long retryAfterSeconds = allowed ? null : resetSeconds;
+        if (!allowed) {
+            decisionTrace.add(ReasonCode.RATE_LIMIT_EXCEEDED);
+        }
 
         RateLimitCheckResponse responseBody = RateLimitCheckResponse.builder()
                 .allowed(allowed)
@@ -184,6 +191,8 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
                 .resetAfterMs(cooldownMs)
                 .retryAfterMs(allowed ? null : cooldownMs)
                 .reason(allowed ? null : "TRIAL_RATE_LIMIT_EXCEEDED")
+                .decisionId(decisionTrace.getDecisionId())
+                .reasons(decisionTrace.reasonNames())
                 .build();
 
         return TrialRateLimitDecision.builder()
@@ -214,12 +223,14 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
                 "Trial check requires authentication: provide either an 'X-API-Key' header or 'Authorization: Bearer <session-token>'");
     }
 
-    private TrialRateLimitDecision handleTrialFailSafe(Customer customer, FailMode failMode, long configuredLimit) {
+    private TrialRateLimitDecision handleTrialFailSafe(Customer customer, FailMode failMode, long configuredLimit,
+                                                       DecisionTrace trace) {
         boolean allowed = (failMode == FailMode.FAIL_OPEN);
         long remaining = allowed ? 1L : 0L;
         long resetSeconds = allowed ? 0L : 10L;
         Long retryAfterSeconds = allowed ? null : 10L;
         String reason = allowed ? "FAIL_OPEN_REDIS_UNAVAILABLE" : "REDIS_SERVICE_UNAVAILABLE_FAILSAFE";
+        trace.add(allowed ? ReasonCode.SERVICE_DEGRADED_FAIL_OPEN : ReasonCode.SERVICE_UNAVAILABLE_FAIL_CLOSED);
 
         RateLimitCheckResponse responseBody = RateLimitCheckResponse.builder()
                 .allowed(allowed)
@@ -227,6 +238,8 @@ public class TrialRateLimitServiceImpl implements TrialRateLimitService {
                 .resetAfterMs(resetSeconds * 1000L)
                 .retryAfterMs(allowed ? null : 10000L)
                 .reason(reason)
+                .decisionId(trace.getDecisionId())
+                .reasons(trace.reasonNames())
                 .build();
 
         return TrialRateLimitDecision.builder()

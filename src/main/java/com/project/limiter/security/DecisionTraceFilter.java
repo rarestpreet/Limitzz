@@ -14,14 +14,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 /**
- * Starts a DecisionTrace for every POST /v1/check before body validation runs, so even a request
- * rejected as invalid gets a decisionId and reason codes.
+ * Starts a DecisionTrace for every POST /v1/check and /v1/trial/check before body validation runs, so even
+ * a request rejected as invalid gets a decisionId and reason codes.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
 public class DecisionTraceFilter extends OncePerRequestFilter {
 
     public static final String CHECK_PATH = "/v1/check";
+    public static final String TRIAL_CHECK_PATH = "/v1/trial/check";
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -41,7 +42,14 @@ public class DecisionTraceFilter extends OncePerRequestFilter {
         }
     }
 
+    /** Requests that produce a decision (production check and the console's trial check). */
     public static boolean isDecisionRequest(HttpServletRequest request) {
+        return "POST".equalsIgnoreCase(request.getMethod())
+                && (CHECK_PATH.equals(request.getRequestURI()) || TRIAL_CHECK_PATH.equals(request.getRequestURI()));
+    }
+
+    /** The production hot path only (high volume, logged at DEBUG). */
+    public static boolean isHotPath(HttpServletRequest request) {
         return "POST".equalsIgnoreCase(request.getMethod()) && CHECK_PATH.equals(request.getRequestURI());
     }
 }

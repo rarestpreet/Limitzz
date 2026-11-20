@@ -1,6 +1,8 @@
 package com.project.limiter.exception;
 
+import com.project.limiter.model.decision.DecisionTrace;
 import com.project.limiter.utils.LogThrottle;
+import jakarta.servlet.http.HttpServletRequest;
 
 import com.project.limiter.dto.response.Decision;
 import com.project.limiter.dto.response.ExceptionResponseDTO;
@@ -182,7 +184,12 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(QuotaExceededException.class)
-    public ResponseEntity<ExceptionResponseDTO> handleQuotaExceededException(QuotaExceededException ex) {
+    public ResponseEntity<ExceptionResponseDTO> handleQuotaExceededException(QuotaExceededException ex,
+                                                                             HttpServletRequest request) {
+        // Decision requests report which quota ran out; DecisionReasonAdvice copies it into the body
+        if (ex.getReason() != null && request.getAttribute(DecisionTrace.REQUEST_ATTRIBUTE) instanceof DecisionTrace trace) {
+            trace.add(ex.getReason());
+        }
         warnThrottled("Plan quota exceeded: {}", ex.getMessage());
         HttpHeaders headers = new HttpHeaders();
         if (ex.getRetryAfterSeconds() != null) {

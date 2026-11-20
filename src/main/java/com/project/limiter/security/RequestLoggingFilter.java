@@ -34,7 +34,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
         String queryString = request.getQueryString();
         String fullPath = (queryString != null && !queryString.isBlank()) ? uri + "?" + queryString : uri;
         // /v1/check is the hot path: one line per request at INFO would dominate CPU and disk under load
-        boolean hotPath = DecisionTraceFilter.isDecisionRequest(request);
+        boolean hotPath = DecisionTraceFilter.isHotPath(request);
 
         try {
             MDC.put("requestId", requestId);
