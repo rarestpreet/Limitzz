@@ -12,6 +12,12 @@ import { formatKeyStrategyLabel, KEY_STRATEGY_DETAILS } from '../../utils/keyStr
 import { FolderPlus, Plus, Trash2, Power, RotateCw, AlertCircle, Edit3, Code2, Search, X } from 'lucide-react';
 import { SectionHead } from '../fx/SectionHead';
 import { Pagination } from '../ui/Pagination';
+import { CopyButton } from '../ui/CopyButton';
+import { ProtectionSettingsPanel } from './ProtectionSettingsPanel';
+import { fetchProtectionSettings, updateProtectionSettings } from '../../api/protection';
+import { ProtectionSettings } from '../../types/protection';
+import { SignalMode } from '../../types/policy';
+import { SENSITIVE_CATEGORY_LABEL, SIGNAL_MODE_LABEL, SIGNAL_MODE_TONE } from '../../utils/protection';
 import { useDebouncedValue } from '../../hooks/useTimers';
 import { FAIL_MODE_LABEL, LIMIT_TYPE_LABEL, summarizeLimit } from '../../utils/policyFormat';
 
@@ -48,6 +54,11 @@ export const PolicyStudioView: React.FC = () => {
   const [editingPolicy, setEditingPolicy] = useState<Policy | null>(null);
   const [selectedSnippetPolicy, setSelectedSnippetPolicy] = useState<Policy | null>(null);
 
+  const [protection, setProtection] = useState<ProtectionSettings | null>(null);
+  const [protectionLoading, setProtectionLoading] = useState(true);
+  const [protectionSaving, setProtectionSaving] = useState(false);
+  const [protectionError, setProtectionError] = useState<string | null>(null);
+
   const policies = pageData?.content ?? [];
   const filtering = Boolean(endpointSearch || statusFilter || typeFilter);
   const requestId = useRef(0);
@@ -74,6 +85,38 @@ export const PolicyStudioView: React.FC = () => {
   useEffect(() => {
     loadProjects();
   }, [loadProjects]);
+
+  const loadProtection = useCallback(async () => {
+    setProtectionLoading(true);
+    setProtectionError(null);
+    try {
+      setProtection(await fetchProtectionSettings());
+    } catch (err: any) {
+      setProtectionError(err.message || 'Failed to load protection settings');
+    } finally {
+      setProtectionLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadProtection();
+  }, [loadProtection]);
+
+  const changeAccountMode = async (mode: SignalMode | null) => {
+    setProtectionSaving(true);
+    setProtectionError(null);
+    try {
+      setProtection(await updateProtectionSettings({ signalModes: mode ? { SENSITIVE_ROUTE_GUARD: mode } : {} }));
+    } catch (err: any) {
+      setProtectionError(err.message || 'Failed to update protection settings');
+    } finally {
+      setProtectionSaving(false);
+    }
+  };
+
+  /** Mode in effect for one policy: its own setting, else the account / global one. */
+  const guardModeFor = (policy: Policy): SignalMode | undefined =>
+    policy.protection?.signalModes?.SENSITIVE_ROUTE_GUARD ?? protection?.effectiveModes?.SENSITIVE_ROUTE_GUARD;
 
   const loadPolicies = useCallback(async () => {
     if (!selectedProject) {
@@ -246,11 +289,15 @@ export const PolicyStudioView: React.FC = () => {
 
         {selectedProject && (
           <dl className="grid grid-cols-2 divide-x divide-white/[0.1] border-t md:border-t-0 border-white/[0.1] font-mono text-xs">
-            <div className="p-5">
+            <div className="p-5 min-w-0">
               <dt className="field-label">Project ID</dt>
-              <dd className="mt-2 text-[#f2efe9] select-all" title={selectedProject.id}>
-                {selectedProject.id.slice(0, 13)}…
+              <dd className="mt-2 flex items-start gap-2">
+                <code className="text-[#f2efe9] select-all break-all leading-relaxed">{selectedProject.id}</code>
+                <CopyButton value={selectedProject.id} label="Copy project ID" showText />
               </dd>
+              <p className="mt-2 text-[11px] font-sans text-[#77716c] leading-snug">
+                Send as <span className="font-mono text-[#c9c4bd]">projectId</span> when the same endpoint is limited in several projects.
+              </p>
             </div>
             <div className="p-5">
               <dt className="field-label">Status</dt>
@@ -261,6 +308,15 @@ export const PolicyStudioView: React.FC = () => {
           </dl>
         )}
       </div>
+
+      <ProtectionSettingsPanel
+        settings={protection}
+        loading={protectionLoading}
+        saving={protectionSaving}
+        error={protectionError}
+        onChangeMode={changeAccountMode}
+        onRetry={loadProtection}
+      />
 
       {/* Policy register */}
       <div className="panel">
@@ -356,6 +412,18 @@ export const PolicyStudioView: React.FC = () => {
                       <div className="flex flex-col">
                         <span className="font-semibold text-sm text-[#f2efe9]">{policy.name}</span>
                         <code className="text-[11px] font-mono text-[#ff5a36] mt-0.5">{policy.endpoint}</code>
+                        {policy.sensitiveCategory && (() => {
+                          const mode = guardModeFor(policy);
+                          return (
+                            <span
+                              className="mt-1.5 inline-flex w-fit items-center gap-1.5 px-1.5 py-0.5 border border-white/[0.12] text-[10px] font-mono text-[#c9c4bd]"
+                              title={`Sensitive route: an extra per-user limit applies${policy.protection?.signalModes?.SENSITIVE_ROUTE_GUARD ? ' (mode set on this policy)' : ' (mode follows the account setting)'}`}
+                            >
+                              Sensitive: {SENSITIVE_CATEGORY_LABEL[policy.sensitiveCategory]}
+                              {mode && <span className={SIGNAL_MODE_TONE[mode]}>· {SIGNAL_MODE_LABEL[mode]}</span>}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </td>
 
@@ -450,6 +518,7 @@ export const PolicyStudioView: React.FC = () => {
           projectName={selectedProject.name}
           onClose={() => setCreatePolicyModalOpen(false)}
           onPolicyCreated={() => refreshAfterChange()}
+          protectionSettings={protection}
         />
       )}
 
@@ -458,6 +527,7 @@ export const PolicyStudioView: React.FC = () => {
           isOpen={!!editingPolicy}
           policy={editingPolicy}
           projectName={selectedProject.name}
+          protectionSettings={protection}
           onClose={() => setEditingPolicy(null)}
           onPolicyUpdated={() => {
             setEditingPolicy(null);
