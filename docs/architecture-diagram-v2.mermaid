@@ -15,6 +15,7 @@ flowchart TD
         PolicyResolver["Policy Resolver\n(load policy for project+endpoint)"]
         KeyResolver["Key Resolver\n(apply keyStrategy -> build bucket key)"]
         CircuitBreaker{"Redis Circuit Breaker\nCLOSED / OPEN / HALF_OPEN"}
+        OverrideCheck{"Operator overrides\nDENY: 429 OVERRIDE_DENY\nALLOW: skip limits (quota still counted)"}
         GuardPlanner["Sensitive Route Guard\n(registry: login, OTP, signup, reset, search, checkout)"]
         ModeResolver{"Signal mode\npolicy > tenant > global\nOFF / SHADOW / ENFORCE"}
         AlgoEngine["Script Runner\n(one round-trip: quota + algorithm + guard)"]
@@ -33,6 +34,8 @@ flowchart TD
 
     subgraph Config_Layer["Config / Management & Auth APIs"]
         SecurityAPI["Security Service\n(/auth/register, login, OTP, reset)"]
+        AbuseDetectors["Platform abuse detectors (shadow by default)\nidentity churn, token tampering, sign-up rules\nfingerprint + JA4 + device signals"]
+        Watchlist[("Watchlist (Redis, 24h TTL)\nGET /actuator/watchlist, local only")]
         AccountAPI["Account & Management Service\n(customer, project, policy, api-key CRUD)"]
     end
 
@@ -43,6 +46,7 @@ flowchart TD
         Redis[("Redis (cloud, or EC2 when cloud Redis is down)\nBuckets, Sessions, Lockouts & Daily Quotas")]
         KeyCache["ApiKeyCacheService\n(L1 in-memory + negative cache)"]
         PolicyCache["PolicyCacheService\n(L1 in-memory policy cache)"]
+        OverrideCache["TrafficOverrideCache\n(active overrides per tenant, 30s TTL)"]
         TenantCache["TenantProtectionCache\n(tenant signal modes, 60s TTL)"]
     end
 
@@ -73,7 +77,10 @@ flowchart TD
     PolicyResolver -->|"cache hit"| PolicyCache
     PolicyResolver -.->|"cache miss"| Postgres
     PolicyResolver --> KeyResolver
-    KeyResolver --> GuardPlanner
+    KeyResolver --> OverrideCheck
+    OverrideCheck -->|"lookup"| OverrideCache
+    OverrideCheck -.->|"DENY or ALLOW decision"| Controller
+    OverrideCheck -->|"no match"| GuardPlanner
     GuardPlanner -->|"sensitive route"| ModeResolver
     ModeResolver -->|"tenant modes"| TenantCache
     ModeResolver -->|"SHADOW or ENFORCE: add guard script"| CircuitBreaker
@@ -112,6 +119,8 @@ flowchart TD
     AccountAPI -->|"evict / warm"| PolicyCache
     AccountAPI -->|"evict / invalidate"| KeyCache
     SecurityAPI --> Redis
+    SecurityAPI --> AbuseDetectors
+    AbuseDetectors -->|"counters + watch marks"| Watchlist
     SecurityAPI --> Postgres
 
     DbSync -->|"pg_dump public tables (when changed)"| Postgres

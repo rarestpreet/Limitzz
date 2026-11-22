@@ -1,6 +1,7 @@
 erDiagram
     CUSTOMER ||--o{ PROJECT : owns
     CUSTOMER ||--o{ API_KEY : owns
+    CUSTOMER ||--o{ TRAFFIC_OVERRIDE : defines
     PROJECT ||--o{ POLICY : has
 
     CUSTOMER {
@@ -9,8 +10,24 @@ erDiagram
         string email
         string password
         string status
-        string registrationFingerprint
+        string registrationFingerprint "device key: IP range + request fingerprint (HMAC)"
+        string normalizedEmail "alias detection: lower case, no +tag, Gmail without dots"
         jsonb protection "tenant signal modes (off, shadow, enforce)"
+        timestamp createdAt
+        timestamp updatedAt
+    }
+
+    TRAFFIC_OVERRIDE {
+        uuid id PK
+        uuid customerId FK
+        string type "ALLOW or DENY"
+        string dimension "IP, USER_ID or API_KEY"
+        string value "address, CIDR, user id or key prefix"
+        string reason
+        timestamp expiresAt "null = until revoked"
+        string createdBy
+        timestamp revokedAt "audit: never deleted"
+        string revokedBy
         timestamp createdAt
         timestamp updatedAt
     }
