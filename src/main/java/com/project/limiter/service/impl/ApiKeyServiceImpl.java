@@ -31,6 +31,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
@@ -237,7 +238,9 @@ public class ApiKeyServiceImpl implements ApiKeyService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    // SUPPORTS, not a new transaction: a cached key must not need a database connection (E3: PostgreSQL down);
+    // a cache miss reads through the repository in its own short read
+    @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
     public ApiKey authenticateApiKey(String rawApiKey) {
         if (rawApiKey == null || rawApiKey.isBlank()) {
             return null;
