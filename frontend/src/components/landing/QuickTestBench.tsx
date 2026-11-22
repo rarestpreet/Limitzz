@@ -9,6 +9,7 @@ import { useAuth } from '../../context/AuthContext';
 import { usePlanLimits } from '../../hooks/usePlanLimits';
 import { CopyButton } from '../ui/CopyButton';
 import { describeReason } from '../../utils/protection';
+import { useCountdown } from '../../hooks/useTimers';
 import { SectionHead } from '../fx/SectionHead';
 import {
   Play,
@@ -53,6 +54,10 @@ export interface BatchItemResult {
   timestamp?: string;
   decisionId?: string;
   reasons?: string[];
+  /** Effective limit (X-RateLimit-Limit) when the response carried one. */
+  limit?: number;
+  /** Demo refusal message that is not the policy limit (abuse protection or shedding). */
+  notice?: string;
 }
 
 export interface TestBatchRun {
@@ -147,6 +152,9 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
   const [testBatches, setTestBatches] = useState<TestBatchRun[]>([]);
   const [autoClearBuffer, setAutoClearBuffer] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Demo refusal that is not the policy limit (abuse protection or shedding), with its retry countdown
+  const [demoNotice, setDemoNotice] = useState<{ text: string; until: number | null; busy: boolean } | null>(null);
+  const noticeSecondsLeft = useCountdown(demoNotice?.until ?? null);
 
   // Ephemeral key generation state
   const [isGeneratingKey, setIsGeneratingKey] = useState<boolean>(false);
@@ -283,6 +291,13 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
         failMode,
       };
       const result = await testRateLimitDirect(payload);
+      if (result.notice) {
+        setDemoNotice({
+          text: result.notice,
+          until: result.retryAfterSeconds ? Date.now() + result.retryAfterSeconds * 1000 : null,
+          busy: Boolean(result.busy),
+        });
+      }
       const left = result.guestQuotaRemaining;
       if (left !== undefined) {
         // Concurrent runs can finish out of order; the budget only ever goes down
@@ -342,6 +357,8 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
         timestamp: result.timestamp,
         decisionId: result.decisionId,
         reasons: result.reasons,
+        limit: result.limit,
+        notice: result.notice,
       };
       const allowedCount = result.decision === 'ALLOW' ? 1 : 0;
       const deniedCount = result.decision !== 'ALLOW' ? 1 : 0;
@@ -448,6 +465,8 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
               timestamp: res.timestamp,
               decisionId: res.decisionId,
               reasons: res.reasons,
+              limit: res.limit,
+              notice: res.notice,
             };
             return {
               ...b,
@@ -568,6 +587,8 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
             timestamp: res.timestamp,
             decisionId: res.decisionId,
             reasons: res.reasons,
+            limit: res.limit,
+            notice: res.notice,
           };
           return {
             ...b,
@@ -802,6 +823,19 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
               <span>{ephemeralKeyFeedback}</span>
             </div>
           )}
+        </div>
+      )}
+
+      {demoNotice && (
+        <div className="mb-6 p-3 border-l-2 border-[#ff5a36] bg-[#ff5a36]/10 text-xs text-[#ffe1d6] font-mono flex items-center justify-between gap-3" role="status">
+          <span>
+            {demoNotice.busy ? 'Busy: ' : ''}
+            {demoNotice.text}
+            {noticeSecondsLeft > 0 ? ` Retry in ${noticeSecondsLeft} s.` : demoNotice.until ? ' You can retry now.' : ''}
+          </span>
+          <button onClick={() => setDemoNotice(null)} className="text-[#ff5a36] hover:opacity-80 shrink-0" aria-label="Dismiss">
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -1117,9 +1151,13 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
                               ? ''
                               : ev.status === 'ERROR'
                                 ? 'request failed'
-                                : ev.reasons && ev.reasons.length > 0
-                                  ? ev.reasons.join(', ')
-                                  : ev.decision === 'ALLOW' ? 'allowed' : 'limit reached'}
+                                : ev.notice
+                                  ? ev.notice
+                                  : ev.decision === 'ALLOW' && ev.reasons?.some(r => r === 'TRAFFIC_ANOMALY' || r === 'RED_ZONE')
+                                    ? `allowed, limit reduced${ev.limit ? ` to ${ev.limit}` : ''}`
+                                    : ev.reasons && ev.reasons.length > 0
+                                      ? ev.reasons.join(', ')
+                                      : ev.decision === 'ALLOW' ? 'allowed' : 'limit reached'}
                           </span>
                           <span className="flex items-center gap-3 justify-self-end">
                             {ev.status === 'PENDING' ? (

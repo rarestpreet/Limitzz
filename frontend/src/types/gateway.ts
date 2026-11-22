@@ -36,6 +36,13 @@ export interface DecisionResult {
   reasons?: string[];
   /** Demo only: free checks this visitor has left (guest and device budgets). */
   guestQuotaRemaining?: number;
+  /**
+   * Demo only: a refusal that is not the policy limit (abuse protection, or the platform shedding guest traffic),
+   * with the server's message to show instead of "limit reached".
+   */
+  notice?: string;
+  /** Demo only: the platform is shedding guest traffic (503). */
+  busy?: boolean;
 }
 
 export interface GatewayCheckRequest {

@@ -20,8 +20,9 @@ import {
  * - lockout: sign-in only (5 failed attempts lock it for 15 minutes)
  * - otp: requesting reset codes (3 per 15 minutes per account, 10 per hour per network)
  * - network: every auth request from this IP (more than 30 per minute)
+ * - signup: sign-up only (too many sign-ups from this device or network; sign-in keeps working)
  */
-type ThrottleScope = 'lockout' | 'otp' | 'network';
+type ThrottleScope = 'lockout' | 'otp' | 'network' | 'signup';
 
 interface Throttle {
   scope: ThrottleScope;
@@ -33,12 +34,14 @@ const THROTTLE_HEADLINE: Record<ThrottleScope, string> = {
   lockout: 'Sign-in temporarily locked for security',
   otp: 'Too many reset codes requested',
   network: 'Too many requests from your network',
+  signup: 'Too many sign-ups from this device or network',
 };
 
 function classifyThrottle(fallback: ThrottleScope, message: string): ThrottleScope {
   if (/otp/i.test(message)) return 'otp';
   if (/failed login/i.test(message)) return 'lockout';
   if (/authentication requests from this ip/i.test(message)) return 'network';
+  if (/sign-ups/i.test(message)) return 'signup';
   return fallback;
 }
 
@@ -93,9 +96,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   /** Turns a 429 into a countdown; returns false for any other error so the caller shows it normally. */
   const handleThrottle = (err: any, fallback: ThrottleScope): boolean => {
     if (err?.status !== 429) return false;
-    const seconds = err.retryAfterSeconds ?? (fallback === 'network' ? 60 : 15 * 60);
     const detail = err.message || 'Please wait before trying again.';
-    setThrottle({ scope: classifyThrottle(fallback, detail), until: Date.now() + seconds * 1000, detail });
+    const scope = classifyThrottle(fallback, detail);
+    const seconds = err.retryAfterSeconds ?? (scope === 'network' ? 60 : scope === 'signup' ? 60 * 60 : 15 * 60);
+    setThrottle({ scope, until: Date.now() + seconds * 1000, detail });
     setErrorMsg(null);
     return true;
   };
@@ -429,10 +433,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               <button
                 type="submit"
-                disabled={loading || isBlocked()}
+                disabled={loading || isBlocked('signup')}
                 className="mt-2 w-full py-2.5 bg-[#ef233c] hover:bg-[#ff3b52] press active:bg-[#b5121b] text-[#060505] font-semibold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2"
               >
-                <span>{isBlocked() ? lockedLabel : loading ? 'Registering...' : 'Create Account & Start Session'}</span>
+                <span>{isBlocked('signup') ? lockedLabel : loading ? 'Registering...' : 'Create Account & Start Session'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
               <p className="text-[10px] leading-relaxed text-[#77716c]">

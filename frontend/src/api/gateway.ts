@@ -125,12 +125,19 @@ export async function testRateLimitDirect(payload: TestRateLimitRequest): Promis
     // Plan allowance used up: surface it instead of rendering it as a blocked request
     if (err?.isQuotaError) throw err;
     const latencyMs = Math.round((performance.now() - start) * 100) / 100;
+    const message: string = typeof err?.message === 'string' ? err.message : '';
+    // 429 from abuse protection (new visitor sessions, invalid tokens) or 503 while guest traffic is shed:
+    // show the server's message and wait time; a plain policy 429 stays "limit reached"
+    const special = err?.status === 503 || (err?.status === 429 && message !== '' && !/^rate limit exceeded/i.test(message));
     return {
       decision: 'DENY',
       remaining: 0,
       latencyMs,
       timestamp: new Date().toISOString(),
       bucketKey: payload.bucketKey,
+      retryAfterSeconds: err?.retryAfterSeconds,
+      notice: special ? message : undefined,
+      busy: err?.status === 503,
     };
   }
 }
@@ -192,7 +199,8 @@ export async function trialRateLimitCheck(
   }
 
   if (!response.ok && response.status !== 429) {
-    throw new Error(data.message || `HTTP ${response.status}: ${response.statusText}`);
+    const wait = response.status === 503 && retryAfter ? ` Retry in ${retryAfter} s.` : '';
+    throw new Error((data.message || `HTTP ${response.status}: ${response.statusText}`) + wait);
   }
 
   const isAllowed = Boolean(data?.allowed ?? data?.data?.allowed);

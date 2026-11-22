@@ -42,6 +42,7 @@ const TOC = [
   { id: 'api-keys', label: 'API keys' },
   { id: 'policies', label: 'Policies' },
   { id: 'check-api', label: 'The check API' },
+  { id: 'feedback', label: 'Report outcomes' },
   { id: 'integrations', label: 'Integrations' },
   { id: 'limits', label: 'Plans & limits' },
   { id: 'practices', label: 'Best practices' },
@@ -465,6 +466,16 @@ export const DocsView: React.FC<DocsViewProps> = ({ onNavigate }) => {
                 [<C>userId</C>, 'string', 'Required if the policy counts per user.'],
                 [<C>clientIp</C>, 'string', 'Required if the policy counts per IP. Use the real client IP, not your load balancer’s.'],
                 [<C>projectId</C>, 'uuid', 'Optional. Needed only if two of your projects define the same endpoint.'],
+                [
+                  <C>path</C>,
+                  'string',
+                  <>Optional. The concrete path, e.g. <C>/api/orders/1003</C>, when <C>endpoint</C> is a template. Used only to spot ID walking and path scanning; never part of the limit key. Max 2,048 characters.</>,
+                ],
+                [
+                  <C>deviceFingerprint</C>,
+                  'string',
+                  <>Optional. <C>ds1.&lt;64 hex&gt;</C> from the device-signals browser package; used only when device signals are switched on for your account.</>,
+                ],
               ]}
             />
 
@@ -556,8 +567,59 @@ Retry-After: 1
             </Callout>
           </DocSection>
 
-          {/* 07 Integrations */}
-          <DocSection id="integrations" index="07" title="Integrations" jp="統合">
+          {/* 07 Report outcomes */}
+          <DocSection id="feedback" index="07" title="Report outcomes" jp="報告">
+            <p>
+              Limitzz sees the request, not what your app did with it. Reporting the outcome lets it catch credential stuffing
+              (many usernames failing from one caller) and enumeration (a caller getting mostly 404s). Send it after your handler
+              runs, for requests that were allowed, using the <C>decisionId</C> from <C>/v1/check</C>.
+            </p>
+            <div className="flex items-center gap-3 font-mono text-sm">
+              <span className="stamp text-[#4edea3]">POST</span>
+              <span className="text-[#f2efe9] break-all">{API_BASE}/v1/feedback</span>
+            </div>
+            <Table
+              head={['Field', 'Type', 'Description']}
+              rows={[
+                [<C>X-API-Key</C>, 'header', 'Required. The same key you use for /v1/check.'],
+                [<C>decisionId</C>, 'string', 'Required. The decisionId of the check, within 5 minutes; each decision once.'],
+                [<C>outcome</C>, 'string', <><C>SUCCESS</C> or <C>FAILURE</C>. For logins, one-time codes and password resets: did the credentials work?</>],
+                [<C>statusCode</C>, 'number', <>The HTTP status your app returned (100-599). <C>404</C> counts toward the enumeration signal.</>],
+              ]}
+            />
+            <p className="text-sm">Send <C>outcome</C>, <C>statusCode</C>, or both. The answer is always <C>202</C>:</p>
+            <CodeBlock
+              label="202 Accepted"
+              code={`{ "decisionId": "01JD3Z8X6Q4M2N7R5T9V0W1Y2K", "accepted": true, "linked": true }`}
+            />
+            <CodeBlock
+              label="Node.js · report a login result"
+              code={`const check = await limitzz.check({ endpoint: '/login', clientIp, userId: username });
+if (!check.allowed) return res.status(429).set('Retry-After', check.retryAfter).end();
+
+const ok = await verifyPassword(username, password);
+// Fire and forget: never make the login wait for the report
+fetch('${API_BASE}/v1/feedback', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-API-Key': process.env.LIMITZZ_API_KEY },
+  body: JSON.stringify({ decisionId: check.decisionId, outcome: ok ? 'SUCCESS' : 'FAILURE' }),
+}).catch(() => {});`}
+            />
+            <CodeBlock
+              label="curl"
+              code={`curl -X POST ${API_BASE}/v1/feedback \
+  -H "X-API-Key: $LIMITZZ_API_KEY" -H "Content-Type: application/json" \
+  -d '{"decisionId":"01JD3Z8X6Q4M2N7R5T9V0W1Y2K","statusCode":404}'`}
+            />
+            <Callout>
+              <C>linked: false</C> means the report was accepted but not used: the decision is older than 5 minutes, was already
+              reported, or the credential-stuffing and enumeration detectors are switched off for that policy. Send the username
+              as <C>userId</C> in the login check so distinct usernames can be counted.
+            </Callout>
+          </DocSection>
+
+          {/* 08 Integrations */}
+          <DocSection id="integrations" index="08" title="Integrations" jp="統合">
             <p>
               Any language that can make an HTTP request works. Each example below checks before the handler runs, forwards{' '}
               <C>Retry-After</C> on 429, uses a short timeout, and fails open if Limitzz can’t be reached. Set{' '}
@@ -616,7 +678,7 @@ Retry-After: 1
           </DocSection>
 
           {/* 08 Limits */}
-          <DocSection id="limits" index="08" title="Plans & limits" jp="上限">
+          <DocSection id="limits" index="09" title="Plans & limits" jp="上限">
             <Table
               head={['', 'Demo (no account)', 'Free account']}
               rows={[
@@ -647,7 +709,7 @@ Retry-After: 1
           </DocSection>
 
           {/* 09 Best practices */}
-          <DocSection id="practices" index="09" title="Best practices" jp="心得">
+          <DocSection id="practices" index="10" title="Best practices" jp="心得">
             <ul className="flex flex-col border-t border-white/[0.1]">
               {[
                 ['Check on the server', 'Call Limitzz from your backend or gateway, never from the browser. A client can simply skip a check it controls.'],
