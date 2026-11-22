@@ -17,7 +17,7 @@ import { ProtectionSettingsPanel } from './ProtectionSettingsPanel';
 import { OverridesPanel } from './OverridesPanel';
 import { RedZonesPanel } from './RedZonesPanel';
 import { fetchProtectionSettings, updateProtectionSettings } from '../../api/protection';
-import { ProtectionSettings } from '../../types/protection';
+import { ProtectionSettings, UpdateProtectionRequest } from '../../types/protection';
 import { SignalMode, SignalName } from '../../types/policy';
 import { SENSITIVE_CATEGORY_LABEL, SIGNAL_MODE_LABEL, SIGNAL_MODE_TONE } from '../../utils/protection';
 import { useDebouncedValue } from '../../hooks/useTimers';
@@ -106,7 +106,7 @@ export const PolicyStudioView: React.FC = () => {
   }, [loadProtection]);
 
   /** The PUT replaces all settings: always send every signal mode and the device-signals opt-in. */
-  const saveProtection = async (patch: { signalModes?: ProtectionSettings['signalModes']; deviceSignals?: boolean }) => {
+  const saveProtection = async (patch: Partial<UpdateProtectionRequest>) => {
     setProtectionSaving(true);
     setProtectionError(null);
     try {
@@ -114,6 +114,9 @@ export const PolicyStudioView: React.FC = () => {
         await updateProtectionSettings({
           signalModes: patch.signalModes ?? protection?.signalModes ?? {},
           deviceSignals: patch.deviceSignals ?? protection?.deviceSignals ?? false,
+          autoCreatePolicies: patch.autoCreatePolicies ?? protection?.autoCreatePolicies ?? false,
+          defaultPolicyTemplate:
+            patch.defaultPolicyTemplate !== undefined ? patch.defaultPolicyTemplate : protection?.defaultPolicyTemplate ?? null,
         })
       );
     } catch (err: any) {
@@ -332,6 +335,7 @@ export const PolicyStudioView: React.FC = () => {
         error={protectionError}
         onChangeMode={changeAccountMode}
         onChangeDeviceSignals={enabled => saveProtection({ deviceSignals: enabled })}
+        onChangeAutoCreate={(enabled, template) => saveProtection({ autoCreatePolicies: enabled, defaultPolicyTemplate: template })}
         onRetry={loadProtection}
       />
 
@@ -427,7 +431,22 @@ export const PolicyStudioView: React.FC = () => {
                   <tr key={policy.id} className="border-b border-white/[0.06] last:border-b-0 hover:bg-white/[0.02] transition-colors">
                     <td className="py-4 px-5">
                       <div className="flex flex-col">
-                        <span className="font-semibold text-sm text-[#f2efe9]">{policy.name}</span>
+                        <span className="font-semibold text-sm text-[#f2efe9]">
+                          {policy.name}
+                          {policy.createdVia === 'AUTO' && (
+                            <span
+                              className="ml-2 stamp text-[#ff5a36] align-middle"
+                              title={`Created on first use by ${policy.createdBy ?? 'an API key'} (createIfNotExist). Review and adjust its limits.`}
+                            >
+                              Auto-created
+                            </span>
+                          )}
+                          {policy.createdVia === 'API' && (
+                            <span className="ml-2 stamp text-[#8f8a85] align-middle" title={`Created with ${policy.createdBy ?? 'an API key'}`}>
+                              API
+                            </span>
+                          )}
+                        </span>
                         <code className="text-[11px] font-mono text-[#ff5a36] mt-0.5">{policy.endpoint}</code>
                         {policy.sensitiveCategory && (() => {
                           const mode = guardModeFor(policy);

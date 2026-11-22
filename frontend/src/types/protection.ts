@@ -1,4 +1,4 @@
-import { SensitiveRouteCategory, SignalMode, SignalName } from './policy';
+import { PolicyTemplate, SensitiveRouteCategory, SignalMode, SignalName } from './policy';
 
 export interface SensitiveRouteEntry {
   category: Exclude<SensitiveRouteCategory, 'NONE'>;
@@ -16,10 +16,17 @@ export interface ProtectionSettings {
   sensitiveRoutes: SensitiveRouteEntry[];
   /** Device fingerprints accepted in /v1/check (opt-in). */
   deviceSignals?: boolean;
+  /** /v1/check may create missing policies when the call sends createIfNotExist (MANAGE-scoped key). */
+  autoCreatePolicies?: boolean;
+  /** The account's template for auto-created policies; null = serverDefaultPolicyTemplate. */
+  defaultPolicyTemplate?: PolicyTemplate | null;
+  serverDefaultPolicyTemplate?: PolicyTemplate;
 }
 
 /** The PUT replaces every setting: send the full set, not only the one being changed. */
 export interface UpdateProtectionRequest {
   signalModes: Partial<Record<SignalName, SignalMode>>;
   deviceSignals?: boolean;
+  autoCreatePolicies?: boolean;
+  defaultPolicyTemplate?: PolicyTemplate | null;
 }

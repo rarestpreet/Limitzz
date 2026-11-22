@@ -3,6 +3,8 @@ import { updateApiKey } from '../../api/apiKeys';
 import { ApiKey } from '../../types/apiKey';
 import { parseIpList, splitIpList } from '../../utils/ipList';
 import { AllowedIpsField } from './AllowedIpsField';
+import { ScopeField } from './ScopeField';
+import { ApiKeyScope } from '../../types/apiKey';
 import { AlertCircle, AlertTriangle, Edit3, Info, X } from 'lucide-react';
 
 interface EditKeyModalProps {
@@ -18,6 +20,7 @@ const sameList = (a: string[], b: string[]) => a.length === b.length && a.every(
 export const EditKeyModal: React.FC<EditKeyModalProps> = ({ apiKey, expired, onClose, onSaved }) => {
   const [name, setName] = useState('');
   const [allowedIps, setAllowedIps] = useState('');
+  const [scopes, setScopes] = useState<ApiKeyScope[]>(['CHECK']);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,6 +28,7 @@ export const EditKeyModal: React.FC<EditKeyModalProps> = ({ apiKey, expired, onC
     if (!apiKey) return;
     setName(apiKey.name);
     setAllowedIps(splitIpList(apiKey.allowedIps).join(', '));
+    setScopes(apiKey.scopes && apiKey.scopes.length > 0 ? apiKey.scopes : ['CHECK']);
     setError(null);
   }, [apiKey]);
 
@@ -35,7 +39,9 @@ export const EditKeyModal: React.FC<EditKeyModalProps> = ({ apiKey, expired, onC
   const before = splitIpList(apiKey.allowedIps);
   const after = splitIpList(ipList.value);
   const ipsChanged = !sameList(before, after);
-  const changed = ipsChanged || name.trim() !== apiKey.name;
+  const manageBefore = Boolean(apiKey.scopes?.includes('MANAGE'));
+  const scopesChanged = manageBefore !== scopes.includes('MANAGE');
+  const changed = ipsChanged || scopesChanged || name.trim() !== apiKey.name;
 
   // What the allowlist change means for live traffic, from the next check onwards
   const removed = before.filter(ip => !after.includes(ip));
@@ -57,7 +63,7 @@ export const EditKeyModal: React.FC<EditKeyModalProps> = ({ apiKey, expired, onC
     setSaving(true);
     setError(null);
     try {
-      const updated = await updateApiKey(apiKey.id, { name: name.trim(), allowedIps: ipList.value });
+      const updated = await updateApiKey(apiKey.id, { name: name.trim(), allowedIps: ipList.value, scopes });
       onSaved(updated);
     } catch (err: any) {
       setError(err.message || 'Could not save changes');
@@ -112,6 +118,7 @@ export const EditKeyModal: React.FC<EditKeyModalProps> = ({ apiKey, expired, onC
           </div>
 
           <AllowedIpsField id="edit-key-ips" value={allowedIps} onChange={setAllowedIps} parsed={ipList} />
+          <ScopeField id="edit-key-scope-manage" value={scopes} onChange={setScopes} />
 
           {impact && ipList.invalid.length === 0 && (
             <div

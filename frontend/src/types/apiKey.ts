@@ -1,4 +1,6 @@
 export type ApiKeyStatus = 'ACTIVE' | 'INACTIVE' | 'TERMINATED';
+/** CHECK: every key. MANAGE: also projects and policies (SDK management, createIfNotExist). */
+export type ApiKeyScope = 'CHECK' | 'MANAGE';
 
 export interface ApiKey {
   id: string;
@@ -13,6 +15,7 @@ export interface ApiKey {
   isExpired?: boolean;
   /** Comma-separated IPs / CIDR blocks the key will answer for; null or blank = any IP. */
   allowedIps?: string | null;
+  scopes?: ApiKeyScope[];
   createdAt?: string;
   updatedAt?: string;
 }
@@ -22,12 +25,15 @@ export interface CreateApiKeyRequest {
   /** ISO-8601 instant in the future, or null for a key that never expires. */
   expiresAt?: string | null;
   allowedIps?: string | null;
+  /** CHECK is always included. */
+  scopes?: ApiKeyScope[];
 }
 
-/** PUT /api-keys/{id}: replaces both fields; null or empty allowedIps means any IP. */
+/** PUT /api-keys/{id}: replaces name and allowedIps (null or empty = any IP); scopes omitted = unchanged. */
 export interface UpdateApiKeyRequest {
   name: string;
   allowedIps: string | null;
+  scopes?: ApiKeyScope[];
 }
 
 export interface ApiKeyQuery {
@@ -44,5 +50,6 @@ export interface ApiKeyCreatedResponse {
   prefix?: string;
   expiresAt?: string | null;
   allowedIps?: string | null;
+  scopes?: ApiKeyScope[];
   createdAt?: string;
 }

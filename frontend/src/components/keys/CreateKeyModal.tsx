@@ -3,6 +3,8 @@ import { createApiKey } from '../../api/apiKeys';
 import { ApiKeyCreatedResponse } from '../../types/apiKey';
 import { parseIpList } from '../../utils/ipList';
 import { AllowedIpsField } from './AllowedIpsField';
+import { ScopeField } from './ScopeField';
+import { ApiKeyScope } from '../../types/apiKey';
 import { Key, X, AlertCircle } from 'lucide-react';
 
 interface CreateKeyModalProps {
@@ -48,6 +50,7 @@ export const CreateKeyModal: React.FC<CreateKeyModalProps> = ({
   const [preset, setPreset] = useState<ExpiryPreset>('never');
   const [customDate, setCustomDate] = useState('');
   const [allowedIps, setAllowedIps] = useState('');
+  const [scopes, setScopes] = useState<ApiKeyScope[]>(['CHECK']);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,6 +65,7 @@ export const CreateKeyModal: React.FC<CreateKeyModalProps> = ({
     setPreset('never');
     setCustomDate('');
     setAllowedIps('');
+    setScopes(['CHECK']);
     setError(null);
   };
 
@@ -76,6 +80,7 @@ export const CreateKeyModal: React.FC<CreateKeyModalProps> = ({
         name: name.trim(),
         expiresAt: expiry ? expiry.toISOString() : null,
         allowedIps: ipList.value,
+        scopes,
       });
       onKeyCreated(resp);
       reset();
@@ -170,6 +175,7 @@ export const CreateKeyModal: React.FC<CreateKeyModalProps> = ({
 
           {/* Allowed IPs */}
           <AllowedIpsField id="key-ips" value={allowedIps} onChange={setAllowedIps} parsed={ipList} />
+          <ScopeField id="key-scope-manage" value={scopes} onChange={setScopes} />
 
           <div className="pt-2 flex items-center justify-between gap-3 border-t border-white/[0.08]">
             <span className="text-[11px] text-[#77716c]">Your plan allows 2 active keys.</span>

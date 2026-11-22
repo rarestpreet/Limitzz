@@ -140,6 +140,7 @@ export const KeyStudioView: React.FC = () => {
         expiresAt: created.expiresAt ?? null,
         isExpired: false,
         allowedIps: created.allowedIps ?? null,
+        scopes: created.scopes ?? ['CHECK'],
         createdAt: created.createdAt ?? new Date().toISOString(),
       };
       setPageData(prev =>
@@ -325,7 +326,12 @@ export const KeyStudioView: React.FC = () => {
                   <tr key={key.id} className="border-b border-white/[0.06] last:border-b-0 hover:bg-white/[0.02] transition-colors">
                     <td className="py-4 px-5">
                       <div className="flex flex-col">
-                        <span className="font-semibold text-sm text-[#f2efe9]">{key.name}</span>
+                        <span className="font-semibold text-sm text-[#f2efe9]">
+                          {key.name}
+                          {key.scopes?.includes('MANAGE') && (
+                            <span className="ml-2 stamp text-[#ff5a36] align-middle" title="Can create and edit projects and policies">Manage</span>
+                          )}
+                        </span>
                         <code className="text-[11px] font-mono text-[#77716c] mt-0.5">
                           {key.prefix || key.keyPrefix || 'limitzz_'}
                           <span className="text-[#3a3330]">••••••••</span>

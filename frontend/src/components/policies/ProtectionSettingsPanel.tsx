@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, Fingerprint, ShieldAlert } from 'lucide-react';
-import { SignalMode, SignalName } from '../../types/policy';
+import { PolicyTemplate, SignalMode, SignalName } from '../../types/policy';
+import { AutoCreateSettings } from './AutoCreateSettings';
 import { ProtectionSettings } from '../../types/protection';
 import {
   DETECTOR_SIGNALS,
@@ -20,6 +21,7 @@ interface ProtectionSettingsPanelProps {
   /** mode null = follow the global default */
   onChangeMode: (signal: SignalName, mode: SignalMode | null) => void;
   onChangeDeviceSignals: (enabled: boolean) => void;
+  onChangeAutoCreate: (enabled: boolean, template: PolicyTemplate | null) => void;
   onRetry: () => void;
 }
 
@@ -34,6 +36,7 @@ export const ProtectionSettingsPanel: React.FC<ProtectionSettingsPanelProps> = (
   error,
   onChangeMode,
   onChangeDeviceSignals,
+  onChangeAutoCreate,
   onRetry,
 }) => {
   const [showRegistry, setShowRegistry] = useState(false);
@@ -95,7 +98,7 @@ export const ProtectionSettingsPanel: React.FC<ProtectionSettingsPanelProps> = (
             className="w-full px-5 py-2.5 flex items-center justify-between text-[11px] font-mono text-[#8f8a85] hover:text-[#f2efe9]"
           >
             <span>
-              Adaptive detectors and device signals
+              Adaptive detectors, device signals and policy auto-creation
               <span className="text-[#77716c]"> · {enforcedDetectors} of {DETECTOR_SIGNALS.length} enforced</span>
             </span>
             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDetectors ? 'rotate-180' : ''}`} />
@@ -155,6 +158,7 @@ export const ProtectionSettingsPanel: React.FC<ProtectionSettingsPanelProps> = (
                   {settings.deviceSignals ? 'On' : 'Off'}
                 </label>
               </div>
+              <AutoCreateSettings settings={settings} saving={saving} onSave={onChangeAutoCreate} />
             </div>
           )}
         </div>

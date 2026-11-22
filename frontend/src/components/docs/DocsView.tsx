@@ -16,6 +16,10 @@ const REASON_ROWS: [string, string][] = [
   ['SENSITIVE_ROUTE_GUARD', '429'],
   ['OVERRIDE_DENY', '429'],
   ['OVERRIDE_ALLOW', '200'],
+  ['POLICY_CREATED', '200 / 429'],
+  ['POLICY_LIMIT_REACHED', '403'],
+  ['POLICY_CREATION_THROTTLED', '429'],
+  ['API_KEY_SCOPE', '403'],
   ['TEMPORARY_BAN', '429'],
   ['CREDENTIAL_STUFFING', '429'],
   ['ENUMERATION_SUSPECTED', '429'],
@@ -471,6 +475,13 @@ export const DocsView: React.FC<DocsViewProps> = ({ onNavigate }) => {
                   'string',
                   <>Optional. The concrete path, e.g. <C>/api/orders/1003</C>, when <C>endpoint</C> is a template. Used only to spot ID walking and path scanning; never part of the limit key. Max 2,048 characters.</>,
                 ],
+                [<C>projectName</C>, 'string', 'Optional. Look the endpoint up in the project with this name (instead of projectId).'],
+                [
+                  <C>createIfNotExist</C>,
+                  'boolean',
+                  <>Optional. Create the policy if none exists for the endpoint. Needs a key with the Manage permission and auto-creation switched on in Policy Studio.</>,
+                ],
+                [<C>policy</C>, 'object', <>Optional. Settings for a policy created by <C>createIfNotExist</C>: <C>algorithmType</C>, <C>algorithmConfig</C>, <C>keyStrategy</C>, <C>failMode</C>. Never changes an existing policy.</>],
                 [
                   <C>deviceFingerprint</C>,
                   'string',
@@ -478,6 +489,33 @@ export const DocsView: React.FC<DocsViewProps> = ({ onNavigate }) => {
                 ],
               ]}
             />
+
+            <h3 className="field-label !text-[#f2efe9] mt-2">Create policies from code</h3>
+            <p>
+              With a key that has the <em>Manage</em> permission, your code can create projects and policies itself: call{' '}
+              <C>PUT /projects/by-name/&lt;name&gt;</C> once at start-up (returns the project, creating it if needed), then
+              send <C>createIfNotExist: true</C> on checks. A missing policy is created from your <C>policy</C> template (or the
+              account default), the request is decided under it, and the answer carries <C>POLICY_CREATED</C> with{' '}
+              <C>policyId</C> and <C>projectId</C>. Without <C>projectId</C> or <C>projectName</C> new policies go to a project
+              called <C>Default</C>.
+            </p>
+            <CodeBlock
+              label="Check that creates its policy on first use"
+              code={`POST ${API_BASE}/v1/check
+X-API-Key: <key with Manage permission>
+
+{ "endpoint": "/api/orders/{id}", "clientIp": "203.0.113.7", "projectName": "checkout-service",
+  "createIfNotExist": true,
+  "policy": { "algorithmType": "TOKEN_BUCKET", "keyStrategy": { "type": "IP" }, "failMode": "FAIL_OPEN",
+              "algorithmConfig": { "capacity": 100, "refillRate": 10, "refillIntervalMs": 1000, "ttlMs": 60000 } } }`}
+            />
+            <Callout tone="warn">
+              Send the route <em>template</em> (<C>/api/orders/{'{id}'}</C>), never the raw path (<C>/api/orders/1003</C>):
+              each distinct endpoint becomes a policy. Accounts are capped at {limits.maxPolicies ?? 200} policies and{' '}
+              {limits.maxProjects ?? 20} projects, and auto-creation is throttled per minute (<C>POLICY_CREATION_THROTTLED</C>).
+              An existing policy always wins; if your template differs, the answer carries{' '}
+              <C>X-Limitzz-Policy-Template: ignored</C>.
+            </Callout>
 
             <h3 className="field-label !text-[#f2efe9] mt-2">Response: allowed</h3>
             <CodeBlock

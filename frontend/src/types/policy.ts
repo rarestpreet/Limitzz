@@ -69,6 +69,18 @@ export interface Policy {
   protection?: PolicyProtection | null;
   /** Effective sensitive-route category (explicit or detected), null when not sensitive. */
   sensitiveCategory?: SensitiveRouteCategory | null;
+  /** User email, or key:<prefix> when created with an API key. */
+  createdBy?: string | null;
+  /** CONSOLE, API (management key) or AUTO (created by /v1/check with createIfNotExist). */
+  createdVia?: 'CONSOLE' | 'API' | 'AUTO';
+}
+
+/** Settings for policies created by /v1/check with createIfNotExist. */
+export interface PolicyTemplate {
+  algorithmType: AlgorithmType;
+  algorithmConfig: TokenBucketConfig | AnchoredWindowConfig;
+  keyStrategy: KeyStrategyConfig;
+  failMode: FailMode;
 }
 
 export interface CreatePolicyRequest {
