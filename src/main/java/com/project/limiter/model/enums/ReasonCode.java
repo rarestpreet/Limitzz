@@ -45,15 +45,17 @@ public enum ReasonCode {
     /** An unexpected server error prevented a decision. */
     INTERNAL_ERROR,
 
+    // Operator overrides (emitted)
+    /** An operator deny override matched (end-user IP / CIDR, user id or API key). */
+    OVERRIDE_DENY,
+    /** An operator allow override matched: limits and detectors were skipped (plan quota still applies). */
+    OVERRIDE_ALLOW,
+
     // Reserved for roadmap features (not emitted yet)
     /** Reserved (I5): many new guest identities from one IP range or device. */
     IDENTITY_CHURN,
     /** Reserved (I6): sign-up or free-tier abuse rules. */
     FREE_TIER_ABUSE,
-    /** Reserved (I4): an operator deny rule matched. */
-    OVERRIDE_DENY,
-    /** Reserved (I4): an operator allow rule matched and skipped detection. */
-    OVERRIDE_ALLOW,
     /** Reserved (A2): traffic deviates from the learned baseline. */
     TRAFFIC_ANOMALY,
     /** Reserved (A3): a temporary ban is active for this caller. */
