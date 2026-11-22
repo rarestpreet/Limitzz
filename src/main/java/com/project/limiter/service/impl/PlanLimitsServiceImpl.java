@@ -20,6 +20,8 @@ public class PlanLimitsServiceImpl implements PlanLimitsService {
                 .dailyChecksPerKey(apiKey.getDailyQuota())
                 .lifetimeChecksPerKey(apiKey.getLifetimeQuota())
                 .guestLifetimeChecks(limitsProperties.getGuest().getLifetimeQuota())
+                .maxProjects(limitsProperties.getResources().getMaxProjectsPerCustomer())
+                .maxPolicies(limitsProperties.getResources().getMaxPoliciesPerCustomer())
                 .build();
     }
 }

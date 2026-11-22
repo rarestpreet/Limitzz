@@ -17,6 +17,7 @@ import com.project.limiter.service.CustomerService;
 import com.project.limiter.service.EmailDomainService;
 import com.project.limiter.service.SensitiveRouteRegistry;
 import com.project.limiter.utils.EntityMapper;
+import com.project.limiter.service.PolicyTemplateSupport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -34,6 +35,7 @@ public class CustomerServiceImpl implements CustomerService {
     private final ProtectionProperties protectionProperties;
     private final SensitiveRouteRegistry sensitiveRouteRegistry;
     private final TenantProtectionCacheService tenantProtectionCacheService;
+    private final PolicyTemplateSupport policyTemplateSupport;
     private final EmailDomainService emailDomainService;
 
     @Override
@@ -93,6 +95,9 @@ public class CustomerServiceImpl implements CustomerService {
             updated.setSignalModes(new EnumMap<>(SignalName.class));
         }
         SignalName.requireTenantScope(updated.getSignalModes());
+        if (updated.getDefaultPolicyTemplate() != null) {
+            policyTemplateSupport.validate(updated.getDefaultPolicyTemplate(), "defaultPolicyTemplate");
+        }
         customer.setProtection(updated);
         customer.markUpdatedAt();
         customerRepository.save(customer);
@@ -124,6 +129,9 @@ public class CustomerServiceImpl implements CustomerService {
                 .effectiveModes(effective)
                 .sensitiveRoutes(sensitiveRouteRegistry.entries())
                 .deviceSignals(protection != null && Boolean.TRUE.equals(protection.getDeviceSignals()))
+                .autoCreatePolicies(protection != null && Boolean.TRUE.equals(protection.getAutoCreatePolicies()))
+                .defaultPolicyTemplate(protection != null ? protection.getDefaultPolicyTemplate() : null)
+                .serverDefaultPolicyTemplate(PolicyTemplateSupport.serverDefault())
                 .build();
     }
 }

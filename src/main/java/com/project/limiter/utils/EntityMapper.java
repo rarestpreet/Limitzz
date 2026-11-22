@@ -44,6 +44,8 @@ public final class EntityMapper {
                 .createdAt(policy.getCreatedAt())
                 .updatedAt(policy.getUpdatedAt())
                 .protection(policy.getProtection())
+                .createdBy(policy.getCreatedBy())
+                .createdVia(policy.getCreatedVia())
                 .build();
     }
 
@@ -61,6 +63,7 @@ public final class EntityMapper {
                 .expiresAt(apiKey.getExpiresAt())
                 .isExpired(isExpired)
                 .allowedIps(apiKey.getAllowedIps())
+                .scopes(apiKey.getScopeSet())
                 .createdAt(apiKey.getCreatedAt())
                 .updatedAt(apiKey.getUpdatedAt())
                 .build();
@@ -76,6 +79,8 @@ public final class EntityMapper {
                 .name(project.getName())
                 .status(project.getStatus())
                 .policyCount(project.getPolicies() != null ? project.getPolicies().size() : 0)
+                .createdBy(project.getCreatedBy())
+                .createdVia(project.getCreatedVia())
                 .createdAt(project.getCreatedAt())
                 .updatedAt(project.getUpdatedAt())
                 .build();

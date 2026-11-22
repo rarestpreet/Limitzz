@@ -14,6 +14,9 @@ import com.project.limiter.service.PolicyService;
 import com.project.limiter.service.ProjectService;
 import com.project.limiter.utils.PageableUtil;
 import jakarta.validation.Valid;
+import com.project.limiter.security.Actor;
+import com.project.limiter.service.ProjectProvisioner;
+import com.project.limiter.utils.EntityMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
@@ -34,12 +37,28 @@ import java.util.UUID;
 
 @Slf4j
 @RestController
+@io.swagger.v3.oas.annotations.tags.Tag(name = "Projects", description = "Projects group policies; one per app or service. MANAGE-scoped API keys may create, read and update (not delete).")
 @RequestMapping("/projects")
 @RequiredArgsConstructor
 public class ProjectController {
 
     private final ProjectService projectService;
     private final PolicyService policyService;
+    private final ProjectProvisioner projectProvisioner;
+
+    /**
+     * Idempotent find-or-create by name (SDK start-up): 200 with the existing project, 201 when created.
+     * Race-safe: concurrent callers with the same name get the same project.
+     */
+    @PutMapping("/by-name/{name}")
+    public ResponseEntity<ProjectResponse> ensureProject(
+            @AuthenticationPrincipal CustomerUserDetails principal,
+            @PathVariable String name) {
+        ProjectProvisioner.Provisioned provisioned =
+                projectProvisioner.ensure(principal.getCustomer().getId(), name, Actor.current());
+        return ResponseEntity.status(provisioned.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(EntityMapper.toProjectResponse(provisioned.project()));
+    }
 
     @PostMapping
     public ResponseEntity<ProjectResponse> createProject(

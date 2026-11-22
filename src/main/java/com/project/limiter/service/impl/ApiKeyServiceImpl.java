@@ -113,6 +113,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
                 .status(ApiKeyStatus.ACTIVE)
                 .expiresAt(request.getExpiresAt())
                 .allowedIps(request.getAllowedIps())
+                .scopes(ApiKey.formatScopes(request.getScopes()))
                 .usage(0L)
                 .build();
 
@@ -125,6 +126,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
                 .prefix(publicPrefix)
                 .expiresAt(saved.getExpiresAt())
                 .allowedIps(saved.getAllowedIps())
+                .scopes(saved.getScopeSet())
                 .build();
     }
 
@@ -173,6 +175,9 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         }
 
         apiKey.setName(request.getName().trim());
+        if (request.getScopes() != null) {
+            apiKey.setScopes(ApiKey.formatScopes(request.getScopes()));
+        }
         apiKey.markUpdatedAt();
         ApiKey saved = apiKeyRepository.save(apiKey);
 

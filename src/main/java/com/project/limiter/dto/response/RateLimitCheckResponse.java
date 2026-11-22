@@ -25,4 +25,11 @@ public class RateLimitCheckResponse {
 
     /** All reason codes for this decision; empty for a normal allow. */
     private List<String> reasons;
+
+    /** The policy and project that decided (lets SDKs cache them, e.g. after POLICY_CREATED). Omitted on errors. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private java.util.UUID policyId;
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private java.util.UUID projectId;
 }

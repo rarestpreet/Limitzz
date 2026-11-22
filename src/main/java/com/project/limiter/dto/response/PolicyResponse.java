@@ -41,4 +41,8 @@ public class PolicyResponse {
     /** Effective sensitive-route category (explicit setting or detected from the endpoint); null when not sensitive. */
     @Setter
     private SensitiveRouteCategory sensitiveCategory;
+    /** User email or key:<prefix>; null for rows created before creation tracking. */
+    private String createdBy;
+    /** CONSOLE, API or AUTO (created by /v1/check with createIfNotExist). */
+    private com.project.limiter.model.enums.CreatedVia createdVia;
 }

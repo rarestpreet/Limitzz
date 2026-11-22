@@ -22,6 +22,8 @@ import com.project.limiter.specification.PolicySpecification;
 import com.project.limiter.model.enums.SignalName;
 import com.project.limiter.service.SensitiveRouteRegistry;
 import com.project.limiter.utils.EntityMapper;
+import com.project.limiter.security.Actor;
+import com.project.limiter.service.ResourceLimitGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -40,6 +42,7 @@ public class PolicyServiceImpl implements PolicyService {
     private final PolicyRepository policyRepository;
     private final ProjectRepository projectRepository;
     private final PolicyCacheService policyCacheService;
+    private final ResourceLimitGuard resourceLimitGuard;
     private final SensitiveRouteRegistry sensitiveRouteRegistry;
 
     @Override
@@ -70,8 +73,12 @@ public class PolicyServiceImpl implements PolicyService {
                     "A policy for endpoint '" + request.getEndpoint() + "' already exists in this project");
         }
 
+        resourceLimitGuard.requirePolicyCapacity(customerId);
+        Actor actor = Actor.current();
         Policy policy = Policy.builder()
                 .project(project)
+                .createdBy(actor.name())
+                .createdVia(actor.via())
                 .name(request.getName())
                 .endpoint(request.getEndpoint())
                 .algorithmType(request.getAlgorithmType())
@@ -177,7 +184,9 @@ public class PolicyServiceImpl implements PolicyService {
         policy.setStatus(status);
         policy.markUpdatedAt();
         Policy saved = policyRepository.save(policy);
-        policyCacheService.put(saved);
+        if (saved.getStatus() == PolicyStatus.ACTIVE) {
+            policyCacheService.put(saved); // only active policies are served from the cache
+        }
         return toResponse(saved);
     }
 

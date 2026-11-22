@@ -51,6 +51,16 @@ public enum ReasonCode {
     /** An operator allow override matched: limits and detectors were skipped (plan quota still applies). */
     OVERRIDE_ALLOW,
 
+    // Policy auto-creation and management keys (emitted, roadmap 4.3)
+    /** createIfNotExist created the policy for this endpoint; the request was decided under it. Informational. */
+    POLICY_CREATED,
+    /** The account reached its cap on policies or projects; nothing was created (403). */
+    POLICY_LIMIT_REACHED,
+    /** Too many policies auto-created in the last minute for this account (429 with Retry-After). */
+    POLICY_CREATION_THROTTLED,
+    /** The API key lacks the scope this action needs, e.g. MANAGE for createIfNotExist (403). */
+    API_KEY_SCOPE,
+
     // Adaptive protection (emitted, A1-A8)
     /** Traffic deviates from the learned baseline; limits are tightened while it lasts. Can appear on allowed responses. */
     TRAFFIC_ANOMALY,

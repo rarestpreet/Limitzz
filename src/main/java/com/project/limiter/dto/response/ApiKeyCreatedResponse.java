@@ -20,4 +20,6 @@ public class ApiKeyCreatedResponse {
     private String prefix;
     private Instant expiresAt;
     private String allowedIps;
+
+    private java.util.Set<com.project.limiter.model.enums.ApiKeyScope> scopes;
 }

@@ -26,4 +26,6 @@ public class ApiKeyResponse {
     private String allowedIps;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    private java.util.Set<com.project.limiter.model.enums.ApiKeyScope> scopes;
 }

@@ -19,4 +19,7 @@ public class UpdateApiKeyRequest {
 
     @Size(max = 500, message = "Allowed IPs string must not exceed 500 characters")
     private String allowedIps;
+
+    /** CHECK is always included; add MANAGE to manage projects and policies with this key. Omitted = unchanged. */
+    private java.util.Set<com.project.limiter.model.enums.ApiKeyScope> scopes;
 }

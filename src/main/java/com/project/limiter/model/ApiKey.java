@@ -47,6 +47,38 @@ public class ApiKey extends BaseModel {
 
     @Column(name = "last_used_at")
     private Instant lastUsedAt;
+
+    /** Comma-separated ApiKeyScope names; CHECK for every key, MANAGE only when granted. */
+    @Builder.Default
+    @Column(name = "scopes", nullable = false, length = 64)
+    private String scopes = "CHECK";
+
+    public java.util.Set<com.project.limiter.model.enums.ApiKeyScope> getScopeSet() {
+        java.util.Set<com.project.limiter.model.enums.ApiKeyScope> set =
+                java.util.EnumSet.noneOf(com.project.limiter.model.enums.ApiKeyScope.class);
+        if (scopes != null) {
+            for (String part : scopes.split(",")) {
+                if (!part.isBlank()) {
+                    set.add(com.project.limiter.model.enums.ApiKeyScope.valueOf(part.trim()));
+                }
+            }
+        }
+        set.add(com.project.limiter.model.enums.ApiKeyScope.CHECK);
+        return set;
+    }
+
+    public boolean hasScope(com.project.limiter.model.enums.ApiKeyScope scope) {
+        return getScopeSet().contains(scope);
+    }
+
+    public static String formatScopes(java.util.Collection<com.project.limiter.model.enums.ApiKeyScope> requested) {
+        java.util.Set<com.project.limiter.model.enums.ApiKeyScope> set =
+                java.util.EnumSet.of(com.project.limiter.model.enums.ApiKeyScope.CHECK);
+        if (requested != null) {
+            set.addAll(requested);
+        }
+        return String.join(",", set.stream().map(Enum::name).toList());
+    }
 }
 
 

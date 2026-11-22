@@ -14,4 +14,8 @@ public class PlanLimitsResponse {
     private long dailyChecksPerKey;
     private long lifetimeChecksPerKey;
     private long guestLifetimeChecks;
+    /** Projects an account may have (not counting deleted ones). */
+    private int maxProjects;
+    /** Policies an account may have across all projects. */
+    private int maxPolicies;
 }

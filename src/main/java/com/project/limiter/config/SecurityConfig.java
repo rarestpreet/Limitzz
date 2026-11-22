@@ -1,5 +1,6 @@
 package com.project.limiter.config;
 
+import com.project.limiter.security.ApiKeyManagementFilter;
 import com.project.limiter.security.AuthRateLimitingFilter;
 import com.project.limiter.security.CustomAccessDeniedHandler;
 import com.project.limiter.security.CustomAuthenticationEntryPoint;
@@ -27,6 +28,7 @@ public class SecurityConfig {
 
         private final AuthRateLimitingFilter authRateLimitingFilter;
         private final SessionAuthenticationFilter sessionAuthenticationFilter;
+        private final ApiKeyManagementFilter apiKeyManagementFilter;
         private final CustomAuthenticationEntryPoint customAuthenticationEntryPoint;
         private final CustomAccessDeniedHandler customAccessDeniedHandler;
 
@@ -70,7 +72,9 @@ public class SecurityConfig {
                                                                 "/test/rate-limit/**",
                                                                 "/health/**",
                                                                 "/actuator/**",
+                                                                "/v3/api-docs",
                                                                 "/v3/api-docs/**",
+                                                                "/v3/api-docs.yaml",
                                                                 "/swagger-ui/**",
                                                                 "/swagger-ui.html")
                                                 .permitAll()
@@ -79,6 +83,8 @@ public class SecurityConfig {
                                 .addFilterBefore(authRateLimitingFilter,
                                                 UsernamePasswordAuthenticationFilter.class)
                                 .addFilterBefore(sessionAuthenticationFilter,
+                                                UsernamePasswordAuthenticationFilter.class)
+                                .addFilterBefore(apiKeyManagementFilter,
                                                 UsernamePasswordAuthenticationFilter.class);
 
                 return http.build();

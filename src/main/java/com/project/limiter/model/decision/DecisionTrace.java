@@ -21,6 +21,17 @@ public class DecisionTrace {
 
     private final String decisionId = UlidGenerator.next();
     private final List<ReasonCode> reasons = new ArrayList<>(2);
+    /** Policy and project the decision was made under (null until resolved). */
+    private java.util.UUID policyId;
+    private java.util.UUID projectId;
+    /** createIfNotExist sent a template that differs from the existing policy (which was used unchanged). */
+    private boolean templateIgnored;
+
+    public void setPolicy(java.util.UUID policyId, java.util.UUID projectId, boolean templateIgnored) {
+        this.policyId = policyId;
+        this.projectId = projectId;
+        this.templateIgnored = templateIgnored;
+    }
 
     public void add(ReasonCode reason) {
         if (reason != null && !reasons.contains(reason)) {

@@ -35,6 +35,7 @@ public class CorsConfig {
                 "X-RateLimit-Remaining",
                 "X-RateLimit-Reset",
                 "X-RateLimit-Degraded",
+                "X-Limitzz-Policy-Template",
                 "X-Guest-Token",
                 "X-Guest-Quota-Remaining"));
         configuration.setAllowCredentials(true);

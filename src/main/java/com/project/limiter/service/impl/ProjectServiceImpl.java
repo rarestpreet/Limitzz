@@ -18,6 +18,8 @@ import com.project.limiter.repository.ProjectRepository;
 import com.project.limiter.service.ProjectService;
 import com.project.limiter.specification.ProjectSpecification;
 import com.project.limiter.utils.EntityMapper;
+import com.project.limiter.security.Actor;
+import com.project.limiter.service.ResourceLimitGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -38,6 +40,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final CustomerRepository customerRepository;
     private final PolicyRepository policyRepository;
     private final PolicyCacheService policyCacheService;
+    private final ResourceLimitGuard resourceLimitGuard;
 
     @Override
     @Transactional
@@ -55,10 +58,14 @@ public class ProjectServiceImpl implements ProjectService {
                     "A project named '" + request.getName() + "' already exists for your account");
         }
 
+        resourceLimitGuard.requireProjectCapacity(customerId);
+        Actor actor = Actor.current();
         Project project = Project.builder()
                 .customer(customer)
                 .name(request.getName())
                 .status(ProjectStatus.ACTIVE)
+                .createdBy(actor.name())
+                .createdVia(actor.via())
                 .build();
 
         Project saved = projectRepository.save(project);

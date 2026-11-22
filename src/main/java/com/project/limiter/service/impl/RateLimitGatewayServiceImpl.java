@@ -38,6 +38,7 @@ import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.service.AdaptiveProtectionService;
 import com.project.limiter.service.ApiKeyService;
 import com.project.limiter.service.LoadShedService;
+import com.project.limiter.service.PolicyResolutionService;
 import com.project.limiter.service.RateLimitGatewayService;
 import com.project.limiter.service.SensitiveRouteRegistry;
 import com.project.limiter.service.ServiceHealthRegistry;
@@ -80,6 +81,7 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
     private final TenantProtectionCacheService tenantProtectionCacheService;
     private final AdaptiveProtectionService adaptiveProtectionService;
     private final LoadShedService loadShedService;
+    private final PolicyResolutionService policyResolutionService;
 
     /** Sensitive-route guard planned for this request (null when the signal is off or the route is not sensitive). */
     private record GuardPlan(SensitiveRouteCategory category, SignalMode mode, GuardLimit limit, String bucketKey) {
@@ -123,8 +125,10 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
             }
         }
 
-        // 2. Resolve policy
-        Policy policy = resolvePolicy(apiKey, request, decisionTrace);
+        // 2. Resolve policy (and create it when the caller asked for createIfNotExist)
+        PolicyResolutionService.Resolution resolution = policyResolutionService.resolve(apiKey, request, decisionTrace);
+        Policy policy = resolution.policy();
+        decisionTrace.setPolicy(policy.getId(), policy.getProject().getId(), resolution.templateIgnored());
 
         // 3. Extract target key via KeyStrategy
         RateLimitContext context = RateLimitContext.builder()
@@ -296,6 +300,8 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                 .reason(allowed || reasons.isEmpty() ? null : reasons.get(0))
                 .decisionId(decisionTrace.getDecisionId())
                 .reasons(reasons)
+                .policyId(decisionTrace.getPolicyId())
+                .projectId(decisionTrace.getProjectId())
                 .build();
 
         if (log.isDebugEnabled()) {
@@ -356,6 +362,8 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                         .reason(reason.name())
                         .decisionId(trace.getDecisionId())
                         .reasons(trace.reasonNames())
+                        .policyId(trace.getPolicyId())
+                        .projectId(trace.getProjectId())
                         .build())
                 .build();
     }
@@ -397,6 +405,8 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                         .reason(null)
                         .decisionId(trace.getDecisionId())
                         .reasons(trace.reasonNames())
+                        .policyId(trace.getPolicyId())
+                        .projectId(trace.getProjectId())
                         .build())
                 .build();
     }
@@ -462,52 +472,6 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
         return new GuardPlan(category.get(), mode, limit, bucketKey);
     }
 
-    private Policy resolvePolicy(ApiKey apiKey, RateLimitCheckRequest request, DecisionTrace trace) {
-        if (request.getProjectId() != null) {
-            Policy cached = policyCacheService.getByProjectAndEndpoint(request.getProjectId(), request.getEndpoint()).orElse(null);
-            if (cached != null) {
-                return cached;
-            }
-
-            Policy policy = policyRepository.findByProjectIdAndEndpointAndStatus(
-                    request.getProjectId(), request.getEndpoint(), PolicyStatus.ACTIVE).orElse(null);
-
-            if (policy == null || !policy.getProject().getCustomer().getId().equals(apiKey.getCustomer().getId())) {
-                trace.add(ReasonCode.POLICY_NOT_FOUND);
-                throw new ResourceNotFoundException(
-                        "No active rate limit policy found for endpoint '" + request.getEndpoint() + "' in project ID: "
-                                + request.getProjectId());
-            }
-            policyCacheService.put(policy);
-            return policy;
-        }
-
-        Policy cached = policyCacheService.getByEndpoint(apiKey.getCustomer().getId(), request.getEndpoint()).orElse(null);
-        if (cached != null) {
-            return cached;
-        }
-
-        List<Policy> policies = policyRepository.findByProjectCustomerIdAndEndpointAndStatus(
-                apiKey.getCustomer().getId(), request.getEndpoint(), PolicyStatus.ACTIVE);
-
-        if (policies.isEmpty()) {
-            trace.add(ReasonCode.POLICY_NOT_FOUND);
-            throw new ResourceNotFoundException(
-                    "No active rate limit policy configured for endpoint: " + request.getEndpoint());
-        }
-
-        if (policies.size() > 1) {
-            trace.add(ReasonCode.POLICY_AMBIGUOUS);
-            throw new IllegalArgumentException(
-                    "Multiple projects define endpoint '" + request.getEndpoint()
-                            + "'. Please specify 'projectId' in request.");
-        }
-
-        Policy resolved = policies.get(0);
-        policyCacheService.put(resolved);
-        return resolved;
-    }
-
     private long getLimit(Policy policy) {
         if (policy.getAlgorithmConfig() instanceof TokenBucketConfig tb) {
             return tb.getCapacity();
@@ -540,6 +504,8 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                             .reason(openReason.name())
                             .decisionId(trace.getDecisionId())
                             .reasons(trace.reasonNames())
+                        .policyId(trace.getPolicyId())
+                        .projectId(trace.getProjectId())
                             .build())
                     .build();
         }
@@ -560,6 +526,8 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                         .reason(closedReason.name())
                         .decisionId(trace.getDecisionId())
                         .reasons(trace.reasonNames())
+                        .policyId(trace.getPolicyId())
+                        .projectId(trace.getProjectId())
                         .build())
                 .build();
     }

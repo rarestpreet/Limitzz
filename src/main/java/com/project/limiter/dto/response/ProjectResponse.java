@@ -20,6 +20,10 @@ public class ProjectResponse {
     private String name;
     private ProjectStatus status;
     private int policyCount;
+    /** User email or key:<prefix>; null for rows created before creation tracking. */
+    private String createdBy;
+    /** CONSOLE, API or AUTO (created by /v1/check with createIfNotExist). */
+    private com.project.limiter.model.enums.CreatedVia createdVia;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

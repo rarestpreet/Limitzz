@@ -30,4 +30,14 @@ public class TenantProtection {
      * collector). Off by default; enabling it means the tenant has a lawful basis / consent for collecting it.
      */
     private Boolean deviceSignals;
+
+    /**
+     * Allow /v1/check to create missing policies when the caller sends createIfNotExist (with a MANAGE-scoped key).
+     * Off by default.
+     */
+    private Boolean autoCreatePolicies;
+
+    /** Template for auto-created policies when the check sends none; null = the server default. */
+    @jakarta.validation.Valid
+    private PolicyTemplate defaultPolicyTemplate;
 }

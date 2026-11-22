@@ -65,4 +65,13 @@ public class Policy extends BaseModel {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "protection", columnDefinition = "jsonb")
     private PolicyProtection protection;
+
+    /** User email, or key:<prefix> for API keys. Null for rows created before V7. */
+    @Column(name = "created_by", length = 255)
+    private String createdBy;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "created_via", nullable = false, length = 10)
+    private com.project.limiter.model.enums.CreatedVia createdVia = com.project.limiter.model.enums.CreatedVia.CONSOLE;
 }

@@ -26,4 +26,10 @@ public class ProtectionSettingsResponse {
     private List<SensitiveRouteRegistry.Entry> sensitiveRoutes;
     /** Whether /v1/check accepts client device fingerprints for this account (I9 opt-in). */
     private boolean deviceSignals;
+    /** Whether /v1/check may create missing policies (createIfNotExist). */
+    private boolean autoCreatePolicies;
+    /** The account's template for auto-created policies, or null for the server default. */
+    private com.project.limiter.model.protection.PolicyTemplate defaultPolicyTemplate;
+    /** The template used when neither the check nor the account provides one. */
+    private com.project.limiter.model.protection.PolicyTemplate serverDefaultPolicyTemplate;
 }

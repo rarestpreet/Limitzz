@@ -220,6 +220,17 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(ex.getStatus()).headers(headers).body(response);
     }
 
+    @ExceptionHandler(LimitReachedException.class)
+    public ResponseEntity<ExceptionResponseDTO> handleLimitReachedException(LimitReachedException ex) {
+        warnThrottled("Account limit reached: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ExceptionResponseDTO.builder()
+                .status(HttpStatus.FORBIDDEN.value())
+                .error("Limit Reached")
+                .message(ex.getMessage())
+                .timestamp(LocalDateTime.now())
+                .build());
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ExceptionResponseDTO> handleIllegalArgumentException(IllegalArgumentException ex) {
         warnThrottled("Bad request: {}", ex.getMessage());

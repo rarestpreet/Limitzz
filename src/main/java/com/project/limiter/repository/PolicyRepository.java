@@ -33,6 +33,10 @@ public interface PolicyRepository extends JpaRepository<Policy, UUID>, JpaSpecif
 
     boolean existsByProjectIdAndEndpoint(UUID projectId, String endpoint);
 
+    long countByProjectCustomerIdAndStatusNot(UUID customerId, PolicyStatus status);
+
+    boolean existsByProjectCustomerIdAndEndpoint(UUID customerId, String endpoint);
+
     boolean existsByProjectIdAndEndpointAndIdNot(UUID projectId, String endpoint, UUID id);
 
     @EntityGraph(attributePaths = {"project", "project.customer"})

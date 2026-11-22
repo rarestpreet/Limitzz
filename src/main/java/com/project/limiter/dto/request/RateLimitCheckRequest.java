@@ -43,4 +43,21 @@ public class RateLimitCheckRequest {
      */
     @Size(max = 2048, message = "path must be at most 2048 characters")
     private String path;
+
+    /**
+     * Optional project by name when projectId is not sent: the endpoint is looked up in that project only. With
+     * createIfNotExist, a missing project is created.
+     */
+    @Size(max = 150, message = "projectName must be at most 150 characters")
+    private String projectName;
+
+    /**
+     * Create the policy when no policy exists for the endpoint (needs a MANAGE-scoped key and the account setting
+     * autoCreatePolicies). Absent or false: unchanged behaviour (404 POLICY_NOT_FOUND).
+     */
+    private Boolean createIfNotExist;
+
+    /** Template for a policy created by createIfNotExist; ignored when the policy exists. */
+    @jakarta.validation.Valid
+    private com.project.limiter.model.protection.PolicyTemplate policy;
 }

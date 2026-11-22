@@ -20,6 +20,8 @@ public interface ProjectRepository extends JpaRepository<Project, UUID>, JpaSpec
 
     boolean existsByCustomerIdAndName(UUID customerId, String name);
 
+    long countByCustomerIdAndStatusNot(UUID customerId, com.project.limiter.model.enums.ProjectStatus status);
+
     boolean existsByCustomerIdAndNameAndIdNot(UUID customerId, String name, UUID id);
 }
 
