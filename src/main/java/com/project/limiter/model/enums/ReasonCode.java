@@ -51,23 +51,25 @@ public enum ReasonCode {
     /** An operator allow override matched: limits and detectors were skipped (plan quota still applies). */
     OVERRIDE_ALLOW,
 
-    // Reserved for roadmap features (not emitted yet)
-    /** Reserved (I5): many new guest identities from one IP range or device. */
-    IDENTITY_CHURN,
-    /** Reserved (I6): sign-up or free-tier abuse rules. */
-    FREE_TIER_ABUSE,
-    /** Reserved (A2): traffic deviates from the learned baseline. */
+    // Adaptive protection (emitted, A1-A8)
+    /** Traffic deviates from the learned baseline; limits are tightened while it lasts. Can appear on allowed responses. */
     TRAFFIC_ANOMALY,
-    /** Reserved (A3): a temporary ban is active for this caller. */
+    /** A temporary ban is active for this caller (repeated refusals, credential stuffing or enumeration). */
     TEMPORARY_BAN,
-    /** Reserved (A5): credential-stuffing pattern on an authentication route. */
+    /** Credential-stuffing pattern on an authentication route (reported through /v1/feedback). */
     CREDENTIAL_STUFFING,
-    /** Reserved (A6): sequential ID access or scanning pattern. */
+    /** Sequential ID access, path scanning or a high 404 ratio. */
     ENUMERATION_SUSPECTED,
-    /** Reserved (A7): the caller belongs to an active red zone. */
+    /** The caller belongs to a red zone: ELEVATED tightens limits (can appear on allowed responses), CRITICAL blocks. */
     RED_ZONE,
-    /** Reserved (A8): request shed during global overload. */
+    /** Request shed during global overload (handled like an unavailable store, following the policy's fail mode). */
     LOAD_SHED,
+
+    // Reserved for roadmap features (not emitted on /v1/check yet)
+    /** Reserved (I5): many new guest identities from one IP range or device (emitted on the demo only). */
+    IDENTITY_CHURN,
+    /** Reserved (I6): sign-up or free-tier abuse rules (emitted on sign-up only). */
+    FREE_TIER_ABUSE,
     /** Reserved (D1): known bad network (Tor exit, scanner list, flagged ASN). */
     IP_REPUTATION,
     /** Reserved (D2): bot heuristics matched (headers, timing, honeypot). */

@@ -71,7 +71,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: ${ACTUATOR_ENDPOINTS:health,info,metrics,watchlist}
+        include: ${ACTUATOR_ENDPOINTS:health,info,metrics,watchlist,firewall}
   endpoint:
     health:
       show-details: when_authorized
@@ -130,6 +130,52 @@ limitzz:
       max-per-device-signal: ${LIMITZZ_SIGNUP_MAX_PER_DEVICE_SIGNAL:3}
       mx-check: ${LIMITZZ_SIGNUP_MX_CHECK:true}
       mx-timeout: 2s
+  # Adaptive protection thresholds (A1-A8); see FirewallProperties for what each one means
+  firewall:
+    baseline:
+      interval: ${LIMITZZ_BASELINE_INTERVAL:10s}
+      alpha: ${LIMITZZ_BASELINE_ALPHA:0.1}
+      anomaly-threshold: ${LIMITZZ_BASELINE_ANOMALY_THRESHOLD:4.0}
+      min-samples: ${LIMITZZ_BASELINE_MIN_SAMPLES:30}
+      min-count: ${LIMITZZ_BASELINE_MIN_COUNT:20}
+      hold: ${LIMITZZ_BASELINE_HOLD:60s}
+      ttl: 24h
+      tighten-factor: ${LIMITZZ_BASELINE_TIGHTEN_FACTOR:0.5}
+    ban:
+      strike-window: 1m
+      strike-threshold: ${LIMITZZ_BAN_STRIKE_THRESHOLD:60}
+      base: ${LIMITZZ_BAN_BASE:1m}
+      max: ${LIMITZZ_BAN_MAX:1h}
+      decay: ${LIMITZZ_BAN_DECAY:1h}
+    credential-stuffing:
+      window: 10m
+      min-attempts: ${LIMITZZ_STUFFING_MIN_ATTEMPTS:10}
+      min-distinct-users: ${LIMITZZ_STUFFING_MIN_DISTINCT_USERS:8}
+      min-failure-ratio: ${LIMITZZ_STUFFING_MIN_FAILURE_RATIO:0.6}
+    enumeration:
+      window: 5m
+      sequential-run: ${LIMITZZ_ENUM_SEQUENTIAL_RUN:20}
+      max-step: 3
+      min-distinct-paths: ${LIMITZZ_ENUM_MIN_DISTINCT_PATHS:100}
+      min-distinct-ratio: 0.9
+      min-not-found-samples: 20
+      max-not-found-ratio: 0.5
+    red-zone:
+      ttl: ${LIMITZZ_RED_ZONE_TTL:6h}
+      elevated-score: 5
+      critical-score: 15
+      throttle-factor: 0.5
+      max-per-tenant: 5000
+      history-queue-capacity: ${LIMITZZ_RED_ZONE_HISTORY_QUEUE:1000}
+    load-shed:
+      guest-in-flight: ${LIMITZZ_SHED_GUEST_IN_FLIGHT:300}
+      anomalous-tenant-in-flight: ${LIMITZZ_SHED_ANOMALOUS_TENANT_IN_FLIGHT:450}
+      all-in-flight: ${LIMITZZ_SHED_ALL_IN_FLIGHT:600}
+      extreme-threshold: 8.0
+      retry-after-seconds: 5
+    feedback:
+      max-contexts: 50000
+      context-ttl: 5m
   protection:
     # Rollout mode per signal when neither the policy nor the tenant sets one: OFF | SHADOW | ENFORCE
     signal-defaults:
@@ -138,6 +184,14 @@ limitzz:
       IDENTITY_CHURN: ${LIMITZZ_SIGNAL_IDENTITY_CHURN:SHADOW}
       TOKEN_TAMPERING: ${LIMITZZ_SIGNAL_TOKEN_TAMPERING:SHADOW}
       SIGNUP_ABUSE: ${LIMITZZ_SIGNAL_SIGNUP_ABUSE:SHADOW}
+      # Adaptive protection of tenants' APIs (A2-A7); tenants and policies can override these
+      TRAFFIC_ANOMALY: ${LIMITZZ_SIGNAL_TRAFFIC_ANOMALY:SHADOW}
+      TEMPORARY_BAN: ${LIMITZZ_SIGNAL_TEMPORARY_BAN:SHADOW}
+      CREDENTIAL_STUFFING: ${LIMITZZ_SIGNAL_CREDENTIAL_STUFFING:SHADOW}
+      ENUMERATION: ${LIMITZZ_SIGNAL_ENUMERATION:SHADOW}
+      RED_ZONE: ${LIMITZZ_SIGNAL_RED_ZONE:SHADOW}
+      # Platform load shedding (A8); set globally only
+      LOAD_SHED: ${LIMITZZ_SIGNAL_LOAD_SHED:SHADOW}
     # Built-in sensitive route registry. Patterns are regular expressions matched against the lower-cased
     # endpoint without a trailing slash; categories are checked in this order. limit / window-ms is the
     # default guard allowance per caller (end-user IP, else user ID, else calling server IP).

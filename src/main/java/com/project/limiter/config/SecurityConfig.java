@@ -54,6 +54,7 @@ public class SecurityConfig {
                                 .authorizeHttpRequests(auth -> auth
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/v1/check",
+                                                                "/v1/feedback",
                                                                 "/v1/trial/check",
                                                                 "/auth/register",
                                                                 "/auth/login",

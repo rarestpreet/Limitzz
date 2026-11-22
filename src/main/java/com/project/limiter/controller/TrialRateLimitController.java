@@ -9,6 +9,7 @@ import com.project.limiter.dto.response.RateLimitCheckResponse;
 import com.project.limiter.dto.response.TrialRateLimitDecision;
 import com.project.limiter.model.Customer;
 import com.project.limiter.security.CustomerUserDetails;
+import com.project.limiter.service.LoadShedService;
 import com.project.limiter.service.TrialRateLimitService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.*;
 public class TrialRateLimitController {
 
     private final TrialRateLimitService trialRateLimitService;
+    private final LoadShedService loadShedService;
 
     @PostMapping("/check")
     public ResponseEntity<RateLimitCheckResponse> checkTrialRateLimit(
@@ -35,6 +37,8 @@ public class TrialRateLimitController {
             HttpServletRequest servletRequest) {
 
         Customer customer = (principal != null) ? principal.getCustomer() : null;
+        // Anonymous trial calls are shed with guests; signed-in console users only at the last level (A8)
+        loadShedService.guardGuest(customer != null);
         DecisionTrace trace = (DecisionTrace) servletRequest.getAttribute(DecisionTrace.REQUEST_ATTRIBUTE);
         TrialRateLimitDecision decision = trialRateLimitService.checkTrialRateLimit(customer, rawApiKey, request, trace);
 

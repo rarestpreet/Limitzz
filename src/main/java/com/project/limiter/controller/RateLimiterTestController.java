@@ -7,6 +7,7 @@ import com.project.limiter.model.identity.GuestIdentity;
 import com.project.limiter.model.identity.RequestTraits;
 import com.project.limiter.security.GuestTokenSupport;
 import com.project.limiter.service.GuestAbuseService;
+import com.project.limiter.service.LoadShedService;
 import com.project.limiter.service.GuestIdentityService;
 import com.project.limiter.dto.response.PolicyResponse;
 import com.project.limiter.service.RateLimiterTestService;
@@ -40,6 +41,7 @@ public class RateLimiterTestController {
     private final GuestIdentityService guestIdentityService;
     private final GuestTokenSupport guestTokenSupport;
     private final GuestAbuseService guestAbuseService;
+    private final LoadShedService loadShedService;
 
     @GetMapping("/policies")
     public ResponseEntity<List<PolicyResponse>> getDemoPolicies(HttpServletRequest servletRequest,
@@ -58,6 +60,8 @@ public class RateLimiterTestController {
             HttpServletRequest servletRequest,
             HttpServletResponse servletResponse) {
 
+        // Guests are shed first when the platform is overloaded (A8)
+        loadShedService.guardGuest(false);
         String clientIp = ClientIpUtil.extractClientIp(servletRequest);
         RequestTraits traits = RequestTraitsUtil.extract(servletRequest);
         GuestIdentity guest = resolveGuest(servletRequest, traits);

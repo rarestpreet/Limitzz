@@ -7,12 +7,15 @@ import com.project.limiter.algorithm.ScriptCall;
 import com.project.limiter.algorithm.TokenBucketAlgorithm;
 import com.project.limiter.cache.PolicyCacheService;
 import com.project.limiter.cache.TenantProtectionCacheService;
+import com.project.limiter.config.AlgorithmConfig;
 import com.project.limiter.config.AnchoredWindowConfig;
 import com.project.limiter.config.TokenBucketConfig;
 import com.project.limiter.dto.request.RateLimitCheckRequest;
 import com.project.limiter.dto.response.Decision;
 import com.project.limiter.dto.response.RateLimitCheckResponse;
 import com.project.limiter.dto.response.RateLimitGatewayDecision;
+import com.project.limiter.firewall.FirewallPlan;
+import com.project.limiter.firewall.Refusal;
 import com.project.limiter.exception.BadCredentialsException;
 import com.project.limiter.exception.QuotaExceededException;
 import com.project.limiter.exception.ResourceNotFoundException;
@@ -32,7 +35,9 @@ import com.project.limiter.model.enums.SignalName;
 import com.project.limiter.model.protection.GuardLimit;
 import com.project.limiter.model.strategy.RateLimitContext;
 import com.project.limiter.repository.PolicyRepository;
+import com.project.limiter.service.AdaptiveProtectionService;
 import com.project.limiter.service.ApiKeyService;
+import com.project.limiter.service.LoadShedService;
 import com.project.limiter.service.RateLimitGatewayService;
 import com.project.limiter.service.SensitiveRouteRegistry;
 import com.project.limiter.service.ServiceHealthRegistry;
@@ -45,7 +50,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -74,13 +78,19 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
     private final SignalModeResolver signalModeResolver;
     private final TrafficOverrideService trafficOverrideService;
     private final TenantProtectionCacheService tenantProtectionCacheService;
+    private final AdaptiveProtectionService adaptiveProtectionService;
+    private final LoadShedService loadShedService;
 
     /** Sensitive-route guard planned for this request (null when the signal is off or the route is not sensitive). */
     private record GuardPlan(SensitiveRouteCategory category, SignalMode mode, GuardLimit limit, String bucketKey) {
     }
 
+    /**
+     * Not @Transactional: a transaction takes a database connection up front, so a PostgreSQL outage would stall
+     * every check for the pool timeout and then fail it, although keys and policies are served from memory.
+     * Cache misses read through the repositories, each in its own short read.
+     */
     @Override
-    @Transactional
     public RateLimitGatewayDecision checkRateLimit(String rawApiKey, RateLimitCheckRequest request, String callerIp,
                                                    DecisionTrace trace) {
         DecisionTrace decisionTrace = trace != null ? trace : new DecisionTrace();
@@ -143,6 +153,29 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                     : allowByOverride(apiKey, limit, decisionTrace);
         }
 
+        // 3c. Global load shedding (A8): an overloaded platform answers like an unavailable store, following
+        // the policy's fail mode, without touching Redis
+        if (loadShedService.shouldShedTenant(apiKey.getCustomer().getId())
+                && signalModeResolver.resolve(SignalName.LOAD_SHED, null, null) == SignalMode.ENFORCE) {
+            return handleRedisFailure(policy, limit, decisionTrace, true);
+        }
+
+        // 3d. Adaptive protection (A1-A3, A6, A7): known bans and blocked zones refuse without Redis; anomalies
+        // and elevated zones tighten the policy's limits. Any failure here degrades to plain rate limiting.
+        FirewallPlan firewall;
+        try {
+            firewall = adaptiveProtectionService.plan(apiKey, policy, request, deviceFingerprint, decisionTrace);
+        } catch (Exception ex) {
+            if (LogThrottle.shouldLog("firewall-plan-error", OUTAGE_LOG_INTERVAL_MS)) {
+                log.warn("Adaptive protection skipped for this check: {}", ex.toString());
+            }
+            firewall = FirewallPlan.inactive();
+        }
+        if (firewall.getRefusal() != null) {
+            return refuse(firewall.getRefusal(), limit, decisionTrace);
+        }
+        long effectiveLimit = firewall.getLimitFactor() < 1.0 ? scaled(limit, firewall.getLimitFactor()) : limit;
+
         GuardPlan guard = planGuard(policy, apiKey, request, callerIp);
 
         // Check health registry before invoking Redis
@@ -150,22 +183,33 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
             if (LogThrottle.shouldLog("redis-down", OUTAGE_LOG_INTERVAL_MS)) {
                 log.warn("Redis is DOWN in ServiceHealthRegistry. Fast-failing with policy failMode: {}", policy.getFailMode());
             }
-            return handleRedisFailure(policy, limit, decisionTrace);
+            return handleRedisFailure(policy, limit, decisionTrace, false);
         }
 
         // 4. One Redis round-trip: quota bookkeeping, the policy's algorithm and (if active) the sensitive-route guard
-        List<ScriptCall> calls = new ArrayList<>(3);
+        List<ScriptCall> calls = new ArrayList<>(5);
         calls.add(apiKeyService.prepareQuotaCheck(apiKey));
-        calls.add(prepareAlgorithm(policy, bucketKey));
+        calls.add(prepareAlgorithm(policy, bucketKey, firewall.getLimitFactor()));
         if (guard != null) {
             calls.add(anchoredWindowAlgorithm.prepare(guard.bucketKey(), guard.limit().getLimit(), guard.limit().getWindowMs()));
+        }
+        int requiredCalls = calls.size();
+        int firewallIndex = -1;
+        int enumerationIndex = -1;
+        if (firewall.getFirewallCall() != null) {
+            firewallIndex = calls.size();
+            calls.add(firewall.getFirewallCall());
+        }
+        if (firewall.getEnumerationCall() != null) {
+            enumerationIndex = calls.size();
+            calls.add(firewall.getEnumerationCall());
         }
 
         List<Object> results;
         Decision decision;
         Decision guardDecision = null;
         try {
-            results = scriptRunner.executeAll(calls);
+            results = scriptRunner.executeAll(calls, requiredCalls);
             decision = Algorithm.decode(results.get(1), policy.getAlgorithmType().name());
             if (guard != null) {
                 guardDecision = Algorithm.decode(results.get(2), "SensitiveRouteGuard");
@@ -176,7 +220,7 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                         bucketKey, policy.getFailMode(), ex);
             }
             serviceHealthRegistry.recordFailure(ServiceName.REDIS, ex.getMessage());
-            return handleRedisFailure(policy, limit, decisionTrace);
+            return handleRedisFailure(policy, limit, decisionTrace, false);
         }
 
         // 5. Plan quotas come first: an exhausted key is refused regardless of the rate limit
@@ -187,9 +231,24 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
             throw ex;
         }
 
+        // 5b. Adaptive protection verdict (bans, CRITICAL zones, enumeration) from this round-trip
+        Optional<Refusal> firewallRefusal = Optional.empty();
+        try {
+            firewallRefusal = adaptiveProtectionService.evaluate(firewall,
+                    firewallIndex >= 0 ? results.get(firewallIndex) : null,
+                    enumerationIndex >= 0 ? results.get(enumerationIndex) : null, decisionTrace);
+        } catch (Exception ex) {
+            if (LogThrottle.shouldLog("firewall-evaluate-error", OUTAGE_LOG_INTERVAL_MS)) {
+                log.warn("Adaptive protection verdict skipped for this check: {}", ex.toString());
+            }
+        }
+        if (firewallRefusal.isPresent()) {
+            return refuse(firewallRefusal.get(), effectiveLimit, decisionTrace);
+        }
+
         // 6. Combine the policy decision with the guard
         boolean allowed = decision.isAllowed();
-        long reportedLimit = limit;
+        long reportedLimit = effectiveLimit;
         long remaining = Math.max(0L, decision.getRemaining());
         long cooldownMs = Math.max(0L, decision.getCooldownPeriod());
         if (!allowed) {
@@ -221,6 +280,8 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                         LogSanitizer.pseudonymize(guard.bucketKey()), decisionTrace.getDecisionId());
             }
         }
+
+        adaptiveProtectionService.afterDecision(firewall, !allowed, allowed, decisionTrace.getDecisionId());
 
         // 7. Build decision result
         long resetSeconds = Math.max(1L, (long) Math.ceil(cooldownMs / 1000.0));
@@ -266,6 +327,20 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
         if (log.isDebugEnabled()) {
             log.debug("Decision {} refused by override {}", trace.getDecisionId(), override.getId());
         }
+        return refusal(ReasonCode.OVERRIDE_DENY, retryAfterSeconds, limit, trace);
+    }
+
+    /** A refusal by the adaptive protection (ban, red zone, enumeration): 429 with the reason and Retry-After. */
+    private RateLimitGatewayDecision refuse(Refusal refusal, long limit, DecisionTrace trace) {
+        trace.add(refusal.reason());
+        long retryAfterSeconds = Math.max(1L, (long) Math.ceil(refusal.retryAfterMs() / 1000.0));
+        if (log.isDebugEnabled()) {
+            log.debug("Decision {} refused by adaptive protection ({})", trace.getDecisionId(), refusal.reason());
+        }
+        return refusal(refusal.reason(), retryAfterSeconds, limit, trace);
+    }
+
+    private RateLimitGatewayDecision refusal(ReasonCode reason, long retryAfterSeconds, long limit, DecisionTrace trace) {
         return RateLimitGatewayDecision.builder()
                 .allowed(false)
                 .limit(limit)
@@ -278,7 +353,7 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                         .remaining(0L)
                         .resetAfterMs(retryAfterSeconds * 1000L)
                         .retryAfterMs(retryAfterSeconds * 1000L)
-                        .reason(ReasonCode.OVERRIDE_DENY.name())
+                        .reason(reason.name())
                         .decisionId(trace.getDecisionId())
                         .reasons(trace.reasonNames())
                         .build())
@@ -326,14 +401,38 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                 .build();
     }
 
-    private ScriptCall prepareAlgorithm(Policy policy, String bucketKey) {
+    /**
+     * The policy's algorithm call; factor below 1 tightens the allowance (same bucket, smaller capacity / limit,
+     * so a tightened token bucket is clamped to the new capacity on its next refill).
+     */
+    private ScriptCall prepareAlgorithm(Policy policy, String bucketKey, double factor) {
+        AlgorithmConfig config = policy.getAlgorithmConfig();
+        if (factor < 1.0) {
+            if (config instanceof TokenBucketConfig tb) {
+                config = TokenBucketConfig.builder()
+                        .capacity(scaled(tb.getCapacity(), factor))
+                        .refillRate((int) scaled(tb.getRefillRate(), factor))
+                        .refillIntervalMs(tb.getRefillIntervalMs())
+                        .ttlMs(tb.getTtlMs())
+                        .build();
+            } else if (config instanceof AnchoredWindowConfig aw) {
+                config = AnchoredWindowConfig.builder()
+                        .limit(scaled(aw.getLimit(), factor))
+                        .windowMs(aw.getWindowMs())
+                        .build();
+            }
+        }
         if (policy.getAlgorithmType() == AlgorithmType.TOKEN_BUCKET) {
-            return tokenBucketAlgorithm.prepare(bucketKey, policy.getAlgorithmConfig());
+            return tokenBucketAlgorithm.prepare(bucketKey, config);
         }
         if (policy.getAlgorithmType() == AlgorithmType.ANCHORED_WINDOW) {
-            return anchoredWindowAlgorithm.prepare(bucketKey, policy.getAlgorithmConfig());
+            return anchoredWindowAlgorithm.prepare(bucketKey, config);
         }
         throw new IllegalStateException("Unsupported algorithm type: " + policy.getAlgorithmType());
+    }
+
+    private static long scaled(long value, double factor) {
+        return Math.max(1L, (long) Math.floor(value * factor));
     }
 
     /**
@@ -418,9 +517,14 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
         return 0L;
     }
 
-    private RateLimitGatewayDecision handleRedisFailure(Policy policy, long limit, DecisionTrace trace) {
+    /**
+     * The store is unavailable (or the platform sheds load, A8): answer from the policy's fail mode. A shed
+     * request carries LOAD_SHED instead of the outage reasons.
+     */
+    private RateLimitGatewayDecision handleRedisFailure(Policy policy, long limit, DecisionTrace trace, boolean shed) {
         if (policy.getFailMode() == FailMode.FAIL_OPEN) {
-            trace.add(ReasonCode.SERVICE_DEGRADED_FAIL_OPEN);
+            ReasonCode openReason = shed ? ReasonCode.LOAD_SHED : ReasonCode.SERVICE_DEGRADED_FAIL_OPEN;
+            trace.add(openReason);
             return RateLimitGatewayDecision.builder()
                     .allowed(true)
                     .limit(limit)
@@ -433,13 +537,14 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                             .remaining(1L)
                             .resetAfterMs(0L)
                             .retryAfterMs(null)
-                            .reason(ReasonCode.SERVICE_DEGRADED_FAIL_OPEN.name())
+                            .reason(openReason.name())
                             .decisionId(trace.getDecisionId())
                             .reasons(trace.reasonNames())
                             .build())
                     .build();
         }
-        trace.add(ReasonCode.SERVICE_UNAVAILABLE_FAIL_CLOSED);
+        ReasonCode closedReason = shed ? ReasonCode.LOAD_SHED : ReasonCode.SERVICE_UNAVAILABLE_FAIL_CLOSED;
+        trace.add(closedReason);
         return RateLimitGatewayDecision.builder()
                 .allowed(false)
                 .limit(limit)
@@ -452,7 +557,7 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                         .remaining(0L)
                         .resetAfterMs(5000L)
                         .retryAfterMs(5000L)
-                        .reason(ReasonCode.SERVICE_UNAVAILABLE_FAIL_CLOSED.name())
+                        .reason(closedReason.name())
                         .decisionId(trace.getDecisionId())
                         .reasons(trace.reasonNames())
                         .build())

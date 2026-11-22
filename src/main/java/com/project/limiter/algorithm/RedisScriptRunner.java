@@ -1,9 +1,11 @@
 package com.project.limiter.algorithm;
 
+import io.lettuce.core.RedisCommandExecutionException;
 import io.lettuce.core.RedisFuture;
 import io.lettuce.core.RedisNoScriptException;
 import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.cluster.api.async.RedisClusterAsyncCommands;
+import com.project.limiter.utils.LogThrottle;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -73,6 +75,15 @@ public class RedisScriptRunner {
      * List for array replies). Calls are independent: one call's result never feeds another.
      */
     public List<Object> executeAll(List<ScriptCall> calls) {
+        return executeAll(calls, calls.size());
+    }
+
+    /**
+     * Like executeAll, but only the first requiredCount calls may fail the batch. A later (optional) call
+     * whose script errors yields null instead, so an optional detector can never take the rate limit down
+     * with it. Timeouts and connection errors still fail the whole batch.
+     */
+    public List<Object> executeAll(List<ScriptCall> calls, int requiredCount) {
         List<Object> results = redisTemplate.execute((RedisCallback<List<Object>>) connection -> {
             Object nativeConnection = connection.getNativeConnection();
             if (!(nativeConnection instanceof RedisClusterAsyncCommands<?, ?> raw)) {
@@ -88,7 +99,11 @@ public class RedisScriptRunner {
 
             List<Object> replies = new ArrayList<>(calls.size());
             for (int i = 0; i < futures.size(); i++) {
-                replies.add(await(futures.get(i), async, calls.get(i)));
+                if (i < requiredCount) {
+                    replies.add(await(futures.get(i), async, calls.get(i)));
+                } else {
+                    replies.add(awaitOptional(futures.get(i), async, calls.get(i)));
+                }
             }
             return replies;
         });
@@ -112,6 +127,20 @@ public class RedisScriptRunner {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new RedisSystemException("Interrupted while waiting for Redis", ex);
+        }
+    }
+
+    private static Object awaitOptional(RedisFuture<Object> future, RedisClusterAsyncCommands<byte[], byte[]> async, ScriptCall call) {
+        try {
+            return await(future, async, call);
+        } catch (RedisSystemException ex) {
+            if (ex.getCause() instanceof RedisCommandExecutionException) {
+                if (LogThrottle.shouldLog("optional-script:" + call.script().getSha1(), 60_000L)) {
+                    log.warn("Optional Redis script {} failed and was skipped: {}", call.script().getSha1(), ex.getMessage());
+                }
+                return null;
+            }
+            throw ex;
         }
     }
 

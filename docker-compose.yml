@@ -67,6 +67,13 @@ services:
       # production sets real secrets through its env files
       LIMITZZ_GUEST_TOKEN_SECRET: ${LIMITZZ_GUEST_TOKEN_SECRET:-local-dev-guest-token-secret-change-me}
       LIMITZZ_FINGERPRINT_SECRET: ${LIMITZZ_FINGERPRINT_SECRET:-local-dev-fingerprint-secret-change-me}
+      # Local only: shorter baseline samples so the ~85 s k6 evaluation learns baselines before its attacks start
+      # (production default: 10 s samples, 30 needed, i.e. 5 minutes of history before anything is flagged)
+      LIMITZZ_BASELINE_INTERVAL: ${LIMITZZ_BASELINE_INTERVAL:-2s}
+      LIMITZZ_BASELINE_MIN_SAMPLES: ${LIMITZZ_BASELINE_MIN_SAMPLES:-10}
+      # Chaos runs (k6/chaos.sh) shrink the red zone history queue to exercise the queue-full path
+      LIMITZZ_RED_ZONE_HISTORY_QUEUE: ${LIMITZZ_RED_ZONE_HISTORY_QUEUE:-1000}
+      LIMITZZ_BAN_STRIKE_THRESHOLD: ${LIMITZZ_BAN_STRIKE_THRESHOLD:-60}
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,6 +1,7 @@
 package com.project.limiter.dto.request;
 
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
@@ -35,4 +36,11 @@ public class RateLimitCheckRequest {
      */
     @Pattern(regexp = "ds1\\.[0-9a-f]{64}", message = "deviceFingerprint must look like ds1.<64 hex characters>")
     private String deviceFingerprint;
+
+    /**
+     * Optional concrete request path (e.g. /api/v1/orders/1003) when endpoint is a template or prefix. Used only
+     * for enumeration signals (sequential IDs, distinct paths); never part of the rate-limit key.
+     */
+    @Size(max = 2048, message = "path must be at most 2048 characters")
+    private String path;
 }

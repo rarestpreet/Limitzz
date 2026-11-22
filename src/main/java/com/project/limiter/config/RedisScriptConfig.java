@@ -58,4 +58,60 @@ public class RedisScriptConfig {
         script.setResultType(Long.class);
         return script;
     }
+
+    @Bean
+    public RedisScript<List> firewallCheckScript() {
+        DefaultRedisScript<List> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("scripts/firewall_check.lua"));
+        script.setResultType(List.class);
+        return script;
+    }
+
+    @Bean
+    public RedisScript<List> banEscalateScript() {
+        DefaultRedisScript<List> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("scripts/ban_escalate.lua"));
+        script.setResultType(List.class);
+        return script;
+    }
+
+    @Bean
+    public RedisScript<List> credentialStuffingScript() {
+        DefaultRedisScript<List> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("scripts/credential_stuffing.lua"));
+        script.setResultType(List.class);
+        return script;
+    }
+
+    @Bean
+    public RedisScript<List> enumerationScript() {
+        DefaultRedisScript<List> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("scripts/enumeration.lua"));
+        script.setResultType(List.class);
+        return script;
+    }
+
+    @Bean
+    public RedisScript<List> outcomeCountScript() {
+        DefaultRedisScript<List> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("scripts/outcome_count.lua"));
+        script.setResultType(List.class);
+        return script;
+    }
+
+    @Bean
+    public RedisScript<List> redZoneRaiseScript() {
+        DefaultRedisScript<List> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("scripts/red_zone_raise.lua"));
+        script.setResultType(List.class);
+        return script;
+    }
+
+    @Bean
+    public RedisScript<Long> redZonePinScript() {
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("scripts/red_zone_pin.lua"));
+        script.setResultType(Long.class);
+        return script;
+    }
 }
