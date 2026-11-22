@@ -51,3 +51,6 @@ docs/*
 
 ### k6 Workload & Benchmark Scripts ###
 k6/
+
+### SDKs (separate repository, see sdks/README.md) ###
+sdks/
