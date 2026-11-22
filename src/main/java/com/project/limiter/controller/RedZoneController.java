@@ -28,6 +28,7 @@ import java.util.Map;
  * history, pin a level, or clear a zone (which also lifts the subject's ban and resets its escalation).
  */
 @RestController
+@io.swagger.v3.oas.annotations.tags.Tag(name = "Red zones", description = "Console session only.")
 @RequestMapping("/red-zones")
 @RequiredArgsConstructor
 public class RedZoneController {

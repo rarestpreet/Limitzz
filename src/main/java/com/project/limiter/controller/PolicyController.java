@@ -28,6 +28,7 @@ import java.util.UUID;
 
 @Slf4j
 @RestController
+@io.swagger.v3.oas.annotations.tags.Tag(name = "Policies", description = "Rate-limit policies. MANAGE-scoped API keys may create, read and update (not delete).")
 @RequestMapping("/policies")
 @RequiredArgsConstructor
 public class PolicyController {

@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
 
 @RestController
+@io.swagger.v3.oas.annotations.tags.Tag(name = "Health")
 @RequestMapping("/health")
 @RequiredArgsConstructor
 public class HealthController {

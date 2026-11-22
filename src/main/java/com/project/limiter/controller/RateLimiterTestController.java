@@ -30,6 +30,7 @@ import java.util.List;
 
 @Slf4j
 @RestController
+@io.swagger.v3.oas.annotations.tags.Tag(name = "Demo", description = "Public demo for the landing page.")
 @RequestMapping("/test/rate-limit")
 @RequiredArgsConstructor
 public class RateLimiterTestController {

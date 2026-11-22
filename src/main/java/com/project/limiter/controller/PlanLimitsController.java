@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @Slf4j
 @RestController
+@io.swagger.v3.oas.annotations.tags.Tag(name = "Plan limits", description = "Public.")
 @RequestMapping("/limits")
 @RequiredArgsConstructor
 public class PlanLimitsController {

@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 
 @Slf4j
 @RestController
+@io.swagger.v3.oas.annotations.tags.Tag(name = "Decisions")
 @RequestMapping("/v1/trial")
 @RequiredArgsConstructor
 public class TrialRateLimitController {

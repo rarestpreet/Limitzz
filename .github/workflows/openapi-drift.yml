@@ -1,0 +1,64 @@
+name: OpenAPI Drift Check
+
+# Fails when docs/openapi.yaml no longer matches what the backend serves, so SDKs and docs never drift from the API.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  openapi:
+    name: Generated spec matches docs/openapi.yaml
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: limitzz_db
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d limitzz_db" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build
+        run: ./mvnw -q -DskipTests package
+
+      - name: Start backend
+        env:
+          DB_URL: jdbc:postgresql://localhost:5432/limitzz_db
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
+          REDIS_URL: redis://localhost:6379
+          MAIL_USER: ci@example.invalid
+          MAIL_PASS: unused
+        run: |
+          nohup java -jar target/*.jar --server.port=8081 > backend.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fs http://localhost:8081/actuator/health > /dev/null && exit 0
+            sleep 2
+          done
+          cat backend.log
+          exit 1
+
+      - name: Compare spec
+        run: |
+          cp docs/openapi.yaml /tmp/committed.yaml
+          scripts/export-openapi.sh http://localhost:8081
+          if ! diff -u /tmp/committed.yaml docs/openapi.yaml; then
+            echo "::error::docs/openapi.yaml is out of date. Run scripts/export-openapi.sh against a local backend and commit the result."
+            exit 1
+          fi

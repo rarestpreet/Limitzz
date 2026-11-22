@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.UUID;
 
 @RestController
+@io.swagger.v3.oas.annotations.tags.Tag(name = "Account", description = "Console session only.")
 @RequestMapping("/customers")
 @RequiredArgsConstructor
 public class CustomerController {

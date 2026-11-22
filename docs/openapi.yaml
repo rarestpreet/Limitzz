@@ -1,0 +1,2417 @@
+openapi: 3.1.0
+info:
+  description: "Rate limiting and API protection as a service. Decisions: POST /v1/check\
+    \ with X-API-Key. Every decision carries a decisionId and reason codes; new reason\
+    \ codes are added over time, so treat unknown codes generically."
+  license:
+    name: Proprietary
+  title: Limitzz API
+  version: 2.5.0
+servers:
+- description: The Limitzz API you are connected to
+  url: /
+security:
+- session: []
+- apiKey: []
+tags:
+- description: Console session only.
+  name: Overrides
+- description: Console session only.
+  name: Red zones
+- description: Public.
+  name: Authentication
+- description: Public demo for the landing page.
+  name: Demo
+- description: "Projects group policies; one per app or service. MANAGE-scoped API\
+    \ keys may create, read and update (not delete)."
+  name: Projects
+- description: Console session only.
+  name: API keys
+- description: Public.
+  name: Plan limits
+- description: Rate-limit decisions for your API's requests
+  name: Decisions
+- description: "Rate-limit policies. MANAGE-scoped API keys may create, read and update\
+    \ (not delete)."
+  name: Policies
+- description: Console session only.
+  name: Account
+paths:
+  /api-keys:
+    get:
+      operationId: getApiKeys
+      parameters:
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - TERMINATED
+      - in: query
+        name: search
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 5
+      - in: query
+        name: sort
+        required: false
+        schema:
+          type: string
+          default: "createdAt,desc"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PageResponseApiKeyResponse"
+          description: OK
+      tags:
+      - API keys
+    post:
+      operationId: createApiKey
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateApiKeyRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiKeyCreatedResponse"
+          description: OK
+      tags:
+      - API keys
+  /api-keys/{id}:
+    delete:
+      operationId: revokeApiKey
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+      tags:
+      - API keys
+    get:
+      operationId: getApiKeyById
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiKeyResponse"
+          description: OK
+      tags:
+      - API keys
+    put:
+      operationId: updateApiKey
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateApiKeyRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiKeyResponse"
+          description: OK
+      tags:
+      - API keys
+  /api-keys/{id}/status:
+    patch:
+      operationId: updateApiKeyStatus
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: status
+        required: true
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - TERMINATED
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiKeyResponse"
+          description: OK
+      tags:
+      - API keys
+  /auth/login:
+    post:
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+          description: OK
+      tags:
+      - Authentication
+  /auth/logout:
+    post:
+      operationId: logout
+      parameters:
+      - in: header
+        name: Authorization
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+          description: OK
+      tags:
+      - Authentication
+  /auth/password-otp-generate:
+    post:
+      operationId: generatePasswordOtp
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtpRequestDto"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+          description: OK
+      tags:
+      - Authentication
+  /auth/password-reset:
+    post:
+      operationId: resetPassword
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+          description: OK
+      tags:
+      - Authentication
+  /auth/register:
+    post:
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CustomerResponse"
+          description: OK
+      tags:
+      - Authentication
+  /customers/me:
+    get:
+      operationId: getCurrentCustomer
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CustomerResponse"
+          description: OK
+      tags:
+      - Account
+  /customers/me/protection:
+    get:
+      operationId: getProtectionSettings
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProtectionSettingsResponse"
+          description: OK
+      tags:
+      - Account
+    put:
+      operationId: updateProtectionSettings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantProtection"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProtectionSettingsResponse"
+          description: OK
+      tags:
+      - Account
+  /customers/{id}:
+    delete:
+      operationId: deleteCustomer
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+          description: OK
+      tags:
+      - Account
+    get:
+      operationId: getCustomerById
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CustomerResponse"
+          description: OK
+      tags:
+      - Account
+    put:
+      operationId: updateCustomer
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCustomerRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CustomerResponse"
+          description: OK
+      tags:
+      - Account
+  /health:
+    get:
+      operationId: getHealth
+      parameters:
+      - in: query
+        name: serviceName
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: service
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: object
+          description: OK
+      tags:
+      - Health
+  /health/redis:
+    get:
+      operationId: getRedisHealth
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ServiceHealth"
+          description: OK
+      tags:
+      - Health
+  /health/services:
+    get:
+      operationId: getAllServicesHealth
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  $ref: "#/components/schemas/ServiceHealth"
+          description: OK
+      tags:
+      - Health
+  /limits:
+    get:
+      operationId: getPlanLimits
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PlanLimitsResponse"
+          description: OK
+      tags:
+      - Plan limits
+  /overrides:
+    get:
+      operationId: getOverrides
+      parameters:
+      - in: query
+        name: includeInactive
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      - in: query
+        name: sort
+        required: false
+        schema:
+          type: string
+          default: "createdAt,desc"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PageResponseOverrideResponse"
+          description: OK
+      tags:
+      - Overrides
+    post:
+      operationId: createOverride
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOverrideRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/OverrideResponse"
+          description: OK
+      tags:
+      - Overrides
+  /overrides/{id}:
+    delete:
+      operationId: revokeOverride
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/OverrideResponse"
+          description: OK
+      tags:
+      - Overrides
+  /policies:
+    get:
+      operationId: getPolicies
+      parameters:
+      - in: query
+        name: projectId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - TERMINATED
+      - in: query
+        name: algorithmType
+        required: false
+        schema:
+          type: string
+          enum:
+          - TOKEN_BUCKET
+          - ANCHORED_WINDOW
+      - in: query
+        name: endpoint
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 5
+      - in: query
+        name: sort
+        required: false
+        schema:
+          type: string
+          default: "createdAt,desc"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PageResponsePolicyResponse"
+          description: OK
+      tags:
+      - Policies
+  /policies/{policyId}:
+    delete:
+      operationId: deletePolicy
+      parameters:
+      - in: path
+        name: policyId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+      tags:
+      - Policies
+    get:
+      operationId: getPolicyById
+      parameters:
+      - in: path
+        name: policyId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PolicyResponse"
+          description: OK
+      tags:
+      - Policies
+    put:
+      operationId: updatePolicy
+      parameters:
+      - in: path
+        name: policyId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePolicyRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PolicyResponse"
+          description: OK
+      tags:
+      - Policies
+  /policies/{policyId}/status:
+    patch:
+      operationId: updatePolicyStatus
+      parameters:
+      - in: path
+        name: policyId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: status
+        required: true
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - TERMINATED
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PolicyResponse"
+          description: OK
+      tags:
+      - Policies
+  /projects:
+    get:
+      operationId: getProjects
+      parameters:
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - TERMINATED
+      - in: query
+        name: name
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 5
+      - in: query
+        name: sort
+        required: false
+        schema:
+          type: string
+          default: "createdAt,desc"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PageResponseProjectResponse"
+          description: OK
+      tags:
+      - Projects
+    post:
+      operationId: createProject
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProjectResponse"
+          description: OK
+      tags:
+      - Projects
+  /projects/by-name/{name}:
+    put:
+      operationId: ensureProject
+      parameters:
+      - in: path
+        name: name
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProjectResponse"
+          description: OK
+      tags:
+      - Projects
+  /projects/{projectId}:
+    delete:
+      operationId: deleteProject
+      parameters:
+      - in: path
+        name: projectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+      tags:
+      - Projects
+    get:
+      operationId: getProjectById
+      parameters:
+      - in: path
+        name: projectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProjectResponse"
+          description: OK
+      tags:
+      - Projects
+    put:
+      operationId: updateProject
+      parameters:
+      - in: path
+        name: projectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProjectRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProjectResponse"
+          description: OK
+      tags:
+      - Projects
+  /projects/{projectId}/policies:
+    get:
+      operationId: getPoliciesByProject
+      parameters:
+      - in: path
+        name: projectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - TERMINATED
+      - in: query
+        name: algorithmType
+        required: false
+        schema:
+          type: string
+          enum:
+          - TOKEN_BUCKET
+          - ANCHORED_WINDOW
+      - in: query
+        name: endpoint
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 5
+      - in: query
+        name: sort
+        required: false
+        schema:
+          type: string
+          default: "createdAt,desc"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PageResponsePolicyResponse"
+          description: OK
+      tags:
+      - Projects
+    post:
+      operationId: createPolicy
+      parameters:
+      - in: path
+        name: projectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePolicyRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PolicyResponse"
+          description: OK
+      tags:
+      - Projects
+  /red-zones:
+    delete:
+      operationId: clear
+      parameters:
+      - in: query
+        name: dimension
+        required: true
+        schema:
+          type: string
+          enum:
+          - IP
+          - USER_ID
+          - DEVICE
+      - in: query
+        name: value
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: note
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+          description: OK
+      tags:
+      - Red zones
+    get:
+      operationId: list
+      parameters:
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RedZoneResponse"
+          description: OK
+      tags:
+      - Red zones
+    put:
+      operationId: pin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PinRedZoneRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RedZoneResponse"
+          description: OK
+      tags:
+      - Red zones
+  /red-zones/history:
+    get:
+      operationId: history
+      parameters:
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      - in: query
+        name: sort
+        required: false
+        schema:
+          type: string
+          default: "createdAt,desc"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PageResponseRedZoneEventResponse"
+          description: OK
+      tags:
+      - Red zones
+  /test/rate-limit/check:
+    post:
+      operationId: checkRateLimit_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RateLimitTestRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Decision"
+          description: OK
+      tags:
+      - Demo
+  /test/rate-limit/policies:
+    get:
+      operationId: getDemoPolicies
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PolicyResponse"
+          description: OK
+      tags:
+      - Demo
+  /v1/check:
+    post:
+      description: "Applies the endpoint's policy to the caller. With createIfNotExist\
+        \ (MANAGE-scoped key, account setting autoCreatePolicies) a missing policy\
+        \ is created and the request is decided under it."
+      operationId: checkRateLimit
+      parameters:
+      - in: header
+        name: X-API-Key
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RateLimitCheckRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RateLimitCheckResponse"
+          description: "Allowed (also fail-open outages and LOAD_SHED). Headers X-RateLimit-Limit,\
+            \ -Remaining, -Reset."
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ExceptionResponseDTO"
+          description: "Invalid body, ambiguous endpoint (POLICY_AMBIGUOUS), invalid\
+            \ template, or createIfNotExist switched off."
+        "401":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ExceptionResponseDTO"
+          description: "Missing or invalid API key (API_KEY_MISSING, API_KEY_INVALID)."
+        "403":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ExceptionResponseDTO"
+          description: "Plan quota used up (error \"Quota Exceeded\"), calling server\
+            \ not allowed (CALLER_IP_NOT_ALLOWED), key lacks MANAGE for createIfNotExist\
+            \ (API_KEY_SCOPE), or policy cap reached (POLICY_LIMIT_REACHED)."
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ExceptionResponseDTO"
+          description: No active policy for the endpoint (POLICY_NOT_FOUND).
+        "429":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RateLimitCheckResponse"
+          description: "Refused: rate limit, sensitive-route guard, override, ban,\
+            \ red zone, enumeration, fail-closed outage, or POLICY_CREATION_THROTTLED.\
+            \ Retry-After is set."
+      security:
+      - apiKey: []
+      summary: Decide whether a request may proceed
+      tags:
+      - Decisions
+  /v1/feedback:
+    post:
+      description: "Links an outcome to a decision by decisionId (within 5 minutes,\
+        \ once). Feeds credential-stuffing and enumeration detection. Always 202;\
+        \ linked=false when the decision is unknown here."
+      operationId: feedback
+      parameters:
+      - in: header
+        name: X-API-Key
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedbackRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/FeedbackResponse"
+          description: OK
+      security:
+      - apiKey: []
+      summary: Report the outcome of an allowed request
+      tags:
+      - Decisions
+  /v1/trial/check:
+    post:
+      operationId: checkTrialRateLimit
+      parameters:
+      - in: header
+        name: X-API-Key
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrialCheckRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RateLimitCheckResponse"
+          description: OK
+      tags:
+      - Decisions
+components:
+  schemas:
+    AlgorithmConfig:
+      description: "TokenBucketConfig for TOKEN_BUCKET, AnchoredWindowConfig for ANCHORED_WINDOW\
+        \ (recognised by its fields)."
+      oneOf:
+      - $ref: "#/components/schemas/TokenBucketConfig"
+      - $ref: "#/components/schemas/AnchoredWindowConfig"
+    AnchoredWindowConfig:
+      type: object
+      description: "Fixed window: limit requests per windowMs."
+      properties:
+        limit:
+          type: integer
+          format: int64
+          minimum: 1
+        windowMs:
+          type: integer
+          format: int64
+          minimum: 1
+      required:
+      - limit
+      - windowMs
+    ApiKeyCreatedResponse:
+      type: object
+      properties:
+        allowedIps:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        prefix:
+          type: string
+        rawKey:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+            enum:
+            - CHECK
+            - MANAGE
+          uniqueItems: true
+    ApiKeyResponse:
+      type: object
+      properties:
+        allowedIps:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        isExpired:
+          type: boolean
+        name:
+          type: string
+        prefix:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+            enum:
+            - CHECK
+            - MANAGE
+          uniqueItems: true
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - TERMINATED
+        updatedAt:
+          type: string
+          format: date-time
+        usage:
+          type: integer
+          format: int64
+    CompositeKeyStrategy:
+      type: object
+      description: Count per combination of fields.
+      properties:
+        fields:
+          type: array
+          description: "Fields combined into one key, e.g. [\"USER_ID\", \"IP\"]."
+          items:
+            type: string
+            enum:
+            - USER_ID
+            - IP
+            - ENDPOINT
+        strategies:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeyStrategyConfig"
+        type:
+          type: string
+          enum:
+          - COMPOSITE
+          - CUSTOM
+      required:
+      - type
+    CreateApiKeyRequest:
+      type: object
+      properties:
+        allowedIps:
+          type: string
+          maxLength: 500
+          minLength: 0
+        expiresAt:
+          type: string
+          format: date-time
+        name:
+          type: string
+          maxLength: 100
+          minLength: 0
+        scopes:
+          type: array
+          items:
+            type: string
+            enum:
+            - CHECK
+            - MANAGE
+          uniqueItems: true
+      required:
+      - name
+    CreateOverrideRequest:
+      type: object
+      properties:
+        dimension:
+          type: string
+          enum:
+          - IP
+          - USER_ID
+          - API_KEY
+          - DEVICE
+        expiresAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 0
+        type:
+          type: string
+          enum:
+          - ALLOW
+          - DENY
+        value:
+          type: string
+          maxLength: 255
+          minLength: 0
+      required:
+      - dimension
+      - type
+      - value
+    CreatePolicyRequest:
+      type: object
+      properties:
+        algorithmConfig:
+          oneOf:
+          - $ref: "#/components/schemas/AnchoredWindowConfig"
+          - $ref: "#/components/schemas/TokenBucketConfig"
+        algorithmType:
+          type: string
+          enum:
+          - TOKEN_BUCKET
+          - ANCHORED_WINDOW
+        endpoint:
+          type: string
+          maxLength: 500
+          minLength: 0
+        failMode:
+          type: string
+          enum:
+          - FAIL_OPEN
+          - FAIL_CLOSED
+        keyStrategy:
+          oneOf:
+          - $ref: "#/components/schemas/CompositeKeyStrategy"
+          - $ref: "#/components/schemas/EndpointKeyStrategy"
+          - $ref: "#/components/schemas/IpKeyStrategy"
+          - $ref: "#/components/schemas/UserKeyStrategy"
+        name:
+          type: string
+          maxLength: 150
+          minLength: 0
+        protection:
+          $ref: "#/components/schemas/PolicyProtection"
+      required:
+      - algorithmConfig
+      - algorithmType
+      - endpoint
+      - failMode
+      - keyStrategy
+      - name
+    CreateProjectRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 150
+          minLength: 0
+      required:
+      - name
+    CustomerResponse:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        email:
+          type: string
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - SUSPENDED
+          - TERMINATED
+        updatedAt:
+          type: string
+          format: date-time
+    Decision:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        cooldownPeriod:
+          type: integer
+          format: int64
+        remaining:
+          type: integer
+          format: int64
+    EndpointKeyStrategy:
+      type: object
+      description: One shared count for the endpoint.
+      properties:
+        type:
+          type: string
+          enum:
+          - ENDPOINT
+          - API_NAME
+      required:
+      - type
+    Entry:
+      type: object
+      properties:
+        category:
+          type: string
+          enum:
+          - AUTH_LOGIN
+          - AUTH_OTP
+          - AUTH_SIGNUP
+          - PASSWORD_RESET
+          - SEARCH
+          - CHECKOUT
+          - NONE
+        limit:
+          type: integer
+          format: int64
+        patterns:
+          type: array
+          items:
+            type: string
+        windowMs:
+          type: integer
+          format: int64
+    ExceptionResponseDTO:
+      type: object
+      properties:
+        decisionId:
+          type: string
+        error:
+          type: string
+        fieldErrors:
+          type: array
+          items:
+            type: array
+            items:
+              type: string
+        message:
+          type: string
+        reasons:
+          type: array
+          items:
+            type: string
+        status:
+          type: integer
+          format: int32
+        timestamp:
+          type: string
+          format: date-time
+    FeedbackRequest:
+      type: object
+      properties:
+        decisionId:
+          type: string
+          pattern: "[0-9A-HJKMNP-TV-Z]{26}"
+        outcome:
+          type: string
+          enum:
+          - SUCCESS
+          - FAILURE
+        statusCode:
+          type: integer
+          format: int32
+          maximum: 599
+          minimum: 100
+      required:
+      - decisionId
+    FeedbackResponse:
+      type: object
+      properties:
+        accepted:
+          type: boolean
+        decisionId:
+          type: string
+        linked:
+          type: boolean
+    GuardLimit:
+      type: object
+      properties:
+        limit:
+          type: integer
+          format: int64
+        windowMs:
+          type: integer
+          format: int64
+    IpKeyStrategy:
+      type: object
+      description: Count per end-user IP (clientIp).
+      properties:
+        type:
+          type: string
+          enum:
+          - IP
+      required:
+      - type
+    KeyStrategyConfig:
+      description: "What the policy counts per, selected by type."
+      discriminator:
+        mapping:
+          API_NAME: "#/components/schemas/EndpointKeyStrategy"
+          COMPOSITE: "#/components/schemas/CompositeKeyStrategy"
+          CUSTOM: "#/components/schemas/CompositeKeyStrategy"
+          ENDPOINT: "#/components/schemas/EndpointKeyStrategy"
+          IP: "#/components/schemas/IpKeyStrategy"
+          USER: "#/components/schemas/UserKeyStrategy"
+          USER_ID: "#/components/schemas/UserKeyStrategy"
+        propertyName: type
+      oneOf:
+      - $ref: "#/components/schemas/IpKeyStrategy"
+      - $ref: "#/components/schemas/UserKeyStrategy"
+      - $ref: "#/components/schemas/EndpointKeyStrategy"
+      - $ref: "#/components/schemas/CompositeKeyStrategy"
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required:
+      - email
+      - password
+    LoginResponse:
+      type: object
+      properties:
+        customerId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        name:
+          type: string
+        token:
+          type: string
+    OtpRequestDto:
+      type: object
+      properties:
+        email:
+          type: string
+      required:
+      - email
+    OverrideResponse:
+      type: object
+      properties:
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+        dimension:
+          type: string
+          enum:
+          - IP
+          - USER_ID
+          - API_KEY
+          - DEVICE
+        expiresAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        revokedAt:
+          type: string
+          format: date-time
+        revokedBy:
+          type: string
+        type:
+          type: string
+          enum:
+          - ALLOW
+          - DENY
+        value:
+          type: string
+    PageResponseApiKeyResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiKeyResponse"
+        first:
+          type: boolean
+        hasNext:
+          type: boolean
+        hasPrevious:
+          type: boolean
+        isFirst:
+          type: boolean
+        isLast:
+          type: boolean
+        last:
+          type: boolean
+        pageNumber:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    PageResponseOverrideResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/OverrideResponse"
+        first:
+          type: boolean
+        hasNext:
+          type: boolean
+        hasPrevious:
+          type: boolean
+        isFirst:
+          type: boolean
+        isLast:
+          type: boolean
+        last:
+          type: boolean
+        pageNumber:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    PageResponsePolicyResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/PolicyResponse"
+        first:
+          type: boolean
+        hasNext:
+          type: boolean
+        hasPrevious:
+          type: boolean
+        isFirst:
+          type: boolean
+        isLast:
+          type: boolean
+        last:
+          type: boolean
+        pageNumber:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    PageResponseProjectResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectResponse"
+        first:
+          type: boolean
+        hasNext:
+          type: boolean
+        hasPrevious:
+          type: boolean
+        isFirst:
+          type: boolean
+        isLast:
+          type: boolean
+        last:
+          type: boolean
+        pageNumber:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    PageResponseRedZoneEventResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/RedZoneEventResponse"
+        first:
+          type: boolean
+        hasNext:
+          type: boolean
+        hasPrevious:
+          type: boolean
+        isFirst:
+          type: boolean
+        isLast:
+          type: boolean
+        last:
+          type: boolean
+        pageNumber:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    PasswordResetRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        newPassword:
+          type: string
+        otp:
+          type: string
+      required:
+      - email
+      - newPassword
+      - otp
+    PinRedZoneRequest:
+      type: object
+      properties:
+        dimension:
+          type: string
+          enum:
+          - IP
+          - USER_ID
+          - DEVICE
+        expiresAt:
+          type: string
+          format: date-time
+        level:
+          type: string
+          enum:
+          - NONE
+          - WATCH
+          - ELEVATED
+          - CRITICAL
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 0
+        value:
+          type: string
+          maxLength: 255
+          minLength: 0
+      required:
+      - dimension
+      - level
+      - value
+    PlanLimitsResponse:
+      type: object
+      properties:
+        dailyChecksPerKey:
+          type: integer
+          format: int64
+        guestLifetimeChecks:
+          type: integer
+          format: int64
+        lifetimeChecksPerKey:
+          type: integer
+          format: int64
+        maxActiveKeys:
+          type: integer
+          format: int32
+        maxPolicies:
+          type: integer
+          format: int32
+        maxProjects:
+          type: integer
+          format: int32
+    PolicyProtection:
+      type: object
+      properties:
+        guard:
+          $ref: "#/components/schemas/GuardLimit"
+        sensitiveCategory:
+          type: string
+          enum:
+          - AUTH_LOGIN
+          - AUTH_OTP
+          - AUTH_SIGNUP
+          - PASSWORD_RESET
+          - SEARCH
+          - CHECKOUT
+          - NONE
+        signalModes:
+          type: object
+          additionalProperties:
+            type: string
+            enum:
+            - "OFF"
+            - SHADOW
+            - ENFORCE
+    PolicyResponse:
+      type: object
+      properties:
+        algorithmConfig:
+          oneOf:
+          - $ref: "#/components/schemas/AnchoredWindowConfig"
+          - $ref: "#/components/schemas/TokenBucketConfig"
+        algorithmType:
+          type: string
+          enum:
+          - TOKEN_BUCKET
+          - ANCHORED_WINDOW
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+        createdVia:
+          type: string
+          enum:
+          - CONSOLE
+          - API
+          - AUTO
+        endpoint:
+          type: string
+        failMode:
+          type: string
+          enum:
+          - FAIL_OPEN
+          - FAIL_CLOSED
+        id:
+          type: string
+          format: uuid
+        keyStrategy:
+          oneOf:
+          - $ref: "#/components/schemas/CompositeKeyStrategy"
+          - $ref: "#/components/schemas/EndpointKeyStrategy"
+          - $ref: "#/components/schemas/IpKeyStrategy"
+          - $ref: "#/components/schemas/UserKeyStrategy"
+        name:
+          type: string
+        projectId:
+          type: string
+          format: uuid
+        protection:
+          $ref: "#/components/schemas/PolicyProtection"
+        sensitiveCategory:
+          type: string
+          enum:
+          - AUTH_LOGIN
+          - AUTH_OTP
+          - AUTH_SIGNUP
+          - PASSWORD_RESET
+          - SEARCH
+          - CHECKOUT
+          - NONE
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - TERMINATED
+        updatedAt:
+          type: string
+          format: date-time
+    PolicyTemplate:
+      type: object
+      properties:
+        algorithmConfig:
+          oneOf:
+          - $ref: "#/components/schemas/AnchoredWindowConfig"
+          - $ref: "#/components/schemas/TokenBucketConfig"
+        algorithmType:
+          type: string
+          enum:
+          - TOKEN_BUCKET
+          - ANCHORED_WINDOW
+        failMode:
+          type: string
+          enum:
+          - FAIL_OPEN
+          - FAIL_CLOSED
+        keyStrategy:
+          oneOf:
+          - $ref: "#/components/schemas/CompositeKeyStrategy"
+          - $ref: "#/components/schemas/EndpointKeyStrategy"
+          - $ref: "#/components/schemas/IpKeyStrategy"
+          - $ref: "#/components/schemas/UserKeyStrategy"
+    ProjectResponse:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+        createdVia:
+          type: string
+          enum:
+          - CONSOLE
+          - API
+          - AUTO
+        customerId:
+          type: string
+          format: uuid
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        policyCount:
+          type: integer
+          format: int32
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - TERMINATED
+        updatedAt:
+          type: string
+          format: date-time
+    ProtectionSettingsResponse:
+      type: object
+      properties:
+        autoCreatePolicies:
+          type: boolean
+        defaultPolicyTemplate:
+          $ref: "#/components/schemas/PolicyTemplate"
+        deviceSignals:
+          type: boolean
+        effectiveModes:
+          type: object
+          additionalProperties:
+            type: string
+            enum:
+            - "OFF"
+            - SHADOW
+            - ENFORCE
+        globalDefaults:
+          type: object
+          additionalProperties:
+            type: string
+            enum:
+            - "OFF"
+            - SHADOW
+            - ENFORCE
+        sensitiveRoutes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Entry"
+        serverDefaultPolicyTemplate:
+          $ref: "#/components/schemas/PolicyTemplate"
+        signalModes:
+          type: object
+          additionalProperties:
+            type: string
+            enum:
+            - "OFF"
+            - SHADOW
+            - ENFORCE
+    RateLimitCheckRequest:
+      type: object
+      properties:
+        clientIp:
+          type: string
+        createIfNotExist:
+          type: boolean
+        customHeaders:
+          type: object
+          additionalProperties:
+            type: string
+        deviceFingerprint:
+          type: string
+          pattern: "ds1\\.[0-9a-f]{64}"
+        endpoint:
+          type: string
+        path:
+          type: string
+          maxLength: 2048
+          minLength: 0
+        policy:
+          $ref: "#/components/schemas/PolicyTemplate"
+        projectId:
+          type: string
+          format: uuid
+        projectName:
+          type: string
+          maxLength: 150
+          minLength: 0
+        userId:
+          type: string
+      required:
+      - endpoint
+    RateLimitCheckResponse:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        decisionId:
+          type: string
+        policyId:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          description: First reason of a refusal (null when allowed). Machine-readable
+            reason code. Known values are listed in x-extensible-enum; more are added
+            over time.
+          x-extensible-enum:
+          - RATE_LIMIT_EXCEEDED
+          - SENSITIVE_ROUTE_GUARD
+          - QUOTA_DAILY_EXCEEDED
+          - QUOTA_LIFETIME_EXCEEDED
+          - API_KEY_MISSING
+          - API_KEY_INVALID
+          - CALLER_IP_NOT_ALLOWED
+          - INVALID_REQUEST
+          - POLICY_NOT_FOUND
+          - POLICY_AMBIGUOUS
+          - SERVICE_DEGRADED_FAIL_OPEN
+          - SERVICE_UNAVAILABLE_FAIL_CLOSED
+          - INTERNAL_ERROR
+          - OVERRIDE_DENY
+          - OVERRIDE_ALLOW
+          - POLICY_CREATED
+          - POLICY_LIMIT_REACHED
+          - POLICY_CREATION_THROTTLED
+          - API_KEY_SCOPE
+          - TRAFFIC_ANOMALY
+          - TEMPORARY_BAN
+          - CREDENTIAL_STUFFING
+          - ENUMERATION_SUSPECTED
+          - RED_ZONE
+          - LOAD_SHED
+          - IDENTITY_CHURN
+          - FREE_TIER_ABUSE
+          - IP_REPUTATION
+          - BOT_SIGNAL
+          - RISK_SCORE_HIGH
+          - CHALLENGE_REQUIRED
+        reasons:
+          type: array
+          description: "All reasons, in order; empty for a plain allow."
+          items:
+            type: string
+            description: Machine-readable reason code. Known values are listed in
+              x-extensible-enum; more are added over time.
+            x-extensible-enum:
+            - RATE_LIMIT_EXCEEDED
+            - SENSITIVE_ROUTE_GUARD
+            - QUOTA_DAILY_EXCEEDED
+            - QUOTA_LIFETIME_EXCEEDED
+            - API_KEY_MISSING
+            - API_KEY_INVALID
+            - CALLER_IP_NOT_ALLOWED
+            - INVALID_REQUEST
+            - POLICY_NOT_FOUND
+            - POLICY_AMBIGUOUS
+            - SERVICE_DEGRADED_FAIL_OPEN
+            - SERVICE_UNAVAILABLE_FAIL_CLOSED
+            - INTERNAL_ERROR
+            - OVERRIDE_DENY
+            - OVERRIDE_ALLOW
+            - POLICY_CREATED
+            - POLICY_LIMIT_REACHED
+            - POLICY_CREATION_THROTTLED
+            - API_KEY_SCOPE
+            - TRAFFIC_ANOMALY
+            - TEMPORARY_BAN
+            - CREDENTIAL_STUFFING
+            - ENUMERATION_SUSPECTED
+            - RED_ZONE
+            - LOAD_SHED
+            - IDENTITY_CHURN
+            - FREE_TIER_ABUSE
+            - IP_REPUTATION
+            - BOT_SIGNAL
+            - RISK_SCORE_HIGH
+            - CHALLENGE_REQUIRED
+        remaining:
+          type: integer
+          format: int64
+        resetAfterMs:
+          type: integer
+          format: int64
+        retryAfterMs:
+          type: integer
+          format: int64
+    RateLimitTestRequest:
+      type: object
+      properties:
+        bucketKey:
+          type: string
+        clientIp:
+          type: string
+        customHeaders:
+          type: object
+          additionalProperties:
+            type: string
+        endpoint:
+          type: string
+        failMode:
+          type: string
+          enum:
+          - FAIL_OPEN
+          - FAIL_CLOSED
+        policyId:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+    RedZoneEventResponse:
+      type: object
+      properties:
+        actor:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        dimension:
+          type: string
+        id:
+          type: string
+          format: uuid
+        levelAfter:
+          type: string
+        levelBefore:
+          type: string
+        note:
+          type: string
+        reason:
+          type: string
+        source:
+          type: string
+        value:
+          type: string
+    RedZoneResponse:
+      type: object
+      properties:
+        action:
+          type: string
+        banReason:
+          type: string
+        bannedUntil:
+          type: string
+        dimension:
+          type: string
+        expiresAt:
+          type: string
+        firstSeen:
+          type: string
+        lastSeen:
+          type: string
+        level:
+          type: string
+        pinned:
+          type: boolean
+        reasons:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        score:
+          type: integer
+          format: int64
+        value:
+          type: string
+    RegisterRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        fingerprint:
+          type: string
+        name:
+          type: string
+        password:
+          type: string
+      required:
+      - email
+      - name
+      - password
+    ServiceHealth:
+      type: object
+      properties:
+        errorDetails:
+          type: string
+        healthy:
+          type: boolean
+        lastCheckedAt:
+          type: string
+          format: date-time
+        latencyMs:
+          type: integer
+          format: int64
+        serviceName:
+          type: string
+          enum:
+          - REDIS
+          - DATABASE
+          - MAIL
+        status:
+          type: string
+    TenantProtection:
+      type: object
+      properties:
+        autoCreatePolicies:
+          type: boolean
+        defaultPolicyTemplate:
+          $ref: "#/components/schemas/PolicyTemplate"
+        deviceSignals:
+          type: boolean
+        signalModes:
+          type: object
+          additionalProperties:
+            type: string
+            enum:
+            - "OFF"
+            - SHADOW
+            - ENFORCE
+    TokenBucketConfig:
+      type: object
+      description: "Rate + burst: up to capacity at once, refilled by refillRate every\
+        \ refillIntervalMs; idle buckets kept ttlMs."
+      properties:
+        capacity:
+          type: integer
+          format: int64
+          minimum: 1
+        refillIntervalMs:
+          type: integer
+          format: int64
+          minimum: 1
+        refillRate:
+          type: integer
+          format: int64
+          minimum: 1
+        ttlMs:
+          type: integer
+          format: int64
+          minimum: 1
+      required:
+      - capacity
+      - refillRate
+      - refillIntervalMs
+      - ttlMs
+    TrialCheckRequest:
+      type: object
+      properties:
+        bucketKey:
+          type: string
+        clientIp:
+          type: string
+        customHeaders:
+          type: object
+          additionalProperties:
+            type: string
+        endpoint:
+          type: string
+        failMode:
+          type: string
+          enum:
+          - FAIL_OPEN
+          - FAIL_CLOSED
+        policyId:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+    UpdateApiKeyRequest:
+      type: object
+      properties:
+        allowedIps:
+          type: string
+          maxLength: 500
+          minLength: 0
+        name:
+          type: string
+          maxLength: 100
+          minLength: 0
+        scopes:
+          type: array
+          items:
+            type: string
+            enum:
+            - CHECK
+            - MANAGE
+          uniqueItems: true
+      required:
+      - name
+    UpdateCustomerRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        name:
+          type: string
+      required:
+      - email
+      - name
+    UpdatePolicyRequest:
+      type: object
+      properties:
+        algorithmConfig:
+          oneOf:
+          - $ref: "#/components/schemas/AnchoredWindowConfig"
+          - $ref: "#/components/schemas/TokenBucketConfig"
+        algorithmType:
+          type: string
+          enum:
+          - TOKEN_BUCKET
+          - ANCHORED_WINDOW
+        endpoint:
+          type: string
+          maxLength: 500
+          minLength: 0
+        failMode:
+          type: string
+          enum:
+          - FAIL_OPEN
+          - FAIL_CLOSED
+        keyStrategy:
+          oneOf:
+          - $ref: "#/components/schemas/CompositeKeyStrategy"
+          - $ref: "#/components/schemas/EndpointKeyStrategy"
+          - $ref: "#/components/schemas/IpKeyStrategy"
+          - $ref: "#/components/schemas/UserKeyStrategy"
+        name:
+          type: string
+          maxLength: 150
+          minLength: 0
+        protection:
+          $ref: "#/components/schemas/PolicyProtection"
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - TERMINATED
+      required:
+      - algorithmConfig
+      - algorithmType
+      - endpoint
+      - failMode
+      - keyStrategy
+      - name
+      - status
+    UpdateProjectRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 150
+          minLength: 0
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - TERMINATED
+      required:
+      - name
+      - status
+    UserKeyStrategy:
+      type: object
+      description: Count per user (userId).
+      properties:
+        type:
+          type: string
+          enum:
+          - USER
+          - USER_ID
+      required:
+      - type
+  securitySchemes:
+    apiKey:
+      description: "API key from Key Studio. CHECK scope: /v1/check, /v1/feedback.\
+        \ MANAGE scope also: create, read and update projects and policies, and createIfNotExist."
+      in: header
+      name: X-API-Key
+      type: apiKey
+    session:
+      description: Session token from POST /auth/login (console).
+      scheme: bearer
+      type: http

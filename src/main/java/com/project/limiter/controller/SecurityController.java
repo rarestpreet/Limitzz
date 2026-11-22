@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 
 @RestController
+@io.swagger.v3.oas.annotations.tags.Tag(name = "Authentication", description = "Public.")
 @RequestMapping("/auth")
 @RequiredArgsConstructor
 public class SecurityController {

@@ -79,6 +79,14 @@ management:
     mail:
       enabled: ${MANAGEMENT_HEALTH_MAIL_ENABLED:false}
 
+# OpenAPI (roadmap OA1-OA3): keys sorted so the generated spec is byte-identical on every run (CI drift check)
+springdoc:
+  writer-with-order-by-keys: true
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
 cors:
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
 

@@ -47,6 +47,7 @@ target/
 docs/*
 !docs/assets/
 !docs/*.mermaid
+!docs/openapi.yaml
 .agents
 
 ### k6 Workload & Benchmark Scripts ###

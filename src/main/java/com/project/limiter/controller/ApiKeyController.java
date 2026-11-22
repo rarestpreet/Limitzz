@@ -31,6 +31,7 @@ import java.util.UUID;
 
 @Slf4j
 @RestController
+@io.swagger.v3.oas.annotations.tags.Tag(name = "API keys", description = "Console session only.")
 @RequestMapping("/api-keys")
 @RequiredArgsConstructor
 public class ApiKeyController {

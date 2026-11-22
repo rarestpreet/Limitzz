@@ -29,6 +29,7 @@ import java.util.UUID;
  */
 @Slf4j
 @RestController
+@io.swagger.v3.oas.annotations.tags.Tag(name = "Overrides", description = "Console session only.")
 @RequestMapping("/overrides")
 @RequiredArgsConstructor
 public class TrafficOverrideController {
