@@ -4,6 +4,7 @@ import { AlgorithmType, CreatePolicyRequest, FailMode, KeyStrategyConfig, Policy
 import { ProtectionSettings } from '../../types/protection';
 import { isEmptyProtection } from '../../utils/protection';
 import { SensitiveRouteFields } from './SensitiveRouteFields';
+import { AdvancedProtectionFields } from './AdvancedProtectionFields';
 import { Layers, X, AlertCircle, ShieldAlert, Cpu } from 'lucide-react';
 import { LIMIT_TYPE_HINT } from '../../utils/policyFormat';
 import { KeyStrategySelector } from './KeyStrategySelector';
@@ -255,6 +256,7 @@ export const PolicyBuilderModal: React.FC<PolicyBuilderModalProps> = ({
           <KeyStrategySelector value={keyStrategy} onChange={setKeyStrategy} />
 
           <SensitiveRouteFields endpoint={endpoint} value={protection} onChange={setProtection} settings={protectionSettings} />
+          <AdvancedProtectionFields value={protection} onChange={setProtection} settings={protectionSettings} />
 
           {/* Fail Mode */}
           <div className="flex flex-col gap-1.5">

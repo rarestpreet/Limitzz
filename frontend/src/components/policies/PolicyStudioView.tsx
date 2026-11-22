@@ -14,9 +14,11 @@ import { SectionHead } from '../fx/SectionHead';
 import { Pagination } from '../ui/Pagination';
 import { CopyButton } from '../ui/CopyButton';
 import { ProtectionSettingsPanel } from './ProtectionSettingsPanel';
+import { OverridesPanel } from './OverridesPanel';
+import { RedZonesPanel } from './RedZonesPanel';
 import { fetchProtectionSettings, updateProtectionSettings } from '../../api/protection';
 import { ProtectionSettings } from '../../types/protection';
-import { SignalMode } from '../../types/policy';
+import { SignalMode, SignalName } from '../../types/policy';
 import { SENSITIVE_CATEGORY_LABEL, SIGNAL_MODE_LABEL, SIGNAL_MODE_TONE } from '../../utils/protection';
 import { useDebouncedValue } from '../../hooks/useTimers';
 import { FAIL_MODE_LABEL, LIMIT_TYPE_LABEL, summarizeLimit } from '../../utils/policyFormat';
@@ -58,6 +60,7 @@ export const PolicyStudioView: React.FC = () => {
   const [protectionLoading, setProtectionLoading] = useState(true);
   const [protectionSaving, setProtectionSaving] = useState(false);
   const [protectionError, setProtectionError] = useState<string | null>(null);
+  const [controlsTab, setControlsTab] = useState<'overrides' | 'zones'>('overrides');
 
   const policies = pageData?.content ?? [];
   const filtering = Boolean(endpointSearch || statusFilter || typeFilter);
@@ -102,20 +105,29 @@ export const PolicyStudioView: React.FC = () => {
     loadProtection();
   }, [loadProtection]);
 
-  const changeAccountMode = async (mode: SignalMode | null) => {
+  /** The PUT replaces all settings: always send every signal mode and the device-signals opt-in. */
+  const saveProtection = async (patch: { signalModes?: ProtectionSettings['signalModes']; deviceSignals?: boolean }) => {
     setProtectionSaving(true);
     setProtectionError(null);
     try {
-      // The PUT replaces all settings: keep the account's other signal modes and the device-signals opt-in
-      const signalModes = { ...(protection?.signalModes ?? {}) };
-      delete signalModes.SENSITIVE_ROUTE_GUARD;
-      if (mode) signalModes.SENSITIVE_ROUTE_GUARD = mode;
-      setProtection(await updateProtectionSettings({ signalModes, deviceSignals: protection?.deviceSignals ?? false }));
+      setProtection(
+        await updateProtectionSettings({
+          signalModes: patch.signalModes ?? protection?.signalModes ?? {},
+          deviceSignals: patch.deviceSignals ?? protection?.deviceSignals ?? false,
+        })
+      );
     } catch (err: any) {
       setProtectionError(err.message || 'Failed to update protection settings');
     } finally {
       setProtectionSaving(false);
     }
+  };
+
+  const changeAccountMode = (signal: SignalName, mode: SignalMode | null) => {
+    const signalModes = { ...(protection?.signalModes ?? {}) };
+    delete signalModes[signal];
+    if (mode) signalModes[signal] = mode;
+    return saveProtection({ signalModes });
   };
 
   /** Mode in effect for one policy: its own setting, else the account / global one. */
@@ -319,6 +331,7 @@ export const PolicyStudioView: React.FC = () => {
         saving={protectionSaving}
         error={protectionError}
         onChangeMode={changeAccountMode}
+        onChangeDeviceSignals={enabled => saveProtection({ deviceSignals: enabled })}
         onRetry={loadProtection}
       />
 
@@ -503,6 +516,34 @@ export const PolicyStudioView: React.FC = () => {
             disabled={loadingPolicies}
           />
         )}
+      </div>
+
+      {/* Account-wide traffic controls: overrides (I4) and red zones (A7) */}
+      <div className="panel">
+        <div className="px-5 py-3 border-b border-white/[0.1] flex flex-wrap items-center justify-between gap-3">
+          <span className="field-label">Traffic controls</span>
+          <div className="flex border-t border-l border-white/[0.12]" role="tablist" aria-label="Traffic controls">
+            {([
+              ['overrides', 'Overrides'],
+              ['zones', 'Red zones'],
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                role="tab"
+                aria-selected={controlsTab === value}
+                onClick={() => setControlsTab(value)}
+                className={`px-2.5 py-1.5 border-r border-b border-white/[0.12] font-mono text-[11px] ${
+                  controlsTab === value
+                    ? 'bg-white/[0.08] text-[#f2efe9] shadow-[inset_0_-2px_0_0_#ef233c]'
+                    : 'text-[#8f8a85] hover:text-[#f2efe9]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {controlsTab === 'overrides' ? <OverridesPanel deviceSignals={Boolean(protection?.deviceSignals)} /> : <RedZonesPanel />}
       </div>
 
       {/* Project & Policy Modals */}

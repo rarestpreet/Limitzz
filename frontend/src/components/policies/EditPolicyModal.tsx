@@ -4,6 +4,7 @@ import { AlgorithmType, FailMode, KeyStrategyConfig, Policy, PolicyProtection, P
 import { ProtectionSettings } from '../../types/protection';
 import { isEmptyProtection } from '../../utils/protection';
 import { SensitiveRouteFields } from './SensitiveRouteFields';
+import { AdvancedProtectionFields } from './AdvancedProtectionFields';
 import { Edit3, X, AlertCircle, ShieldAlert } from 'lucide-react';
 import { LIMIT_TYPE_HINT } from '../../utils/policyFormat';
 import { KeyStrategySelector } from './KeyStrategySelector';
@@ -300,6 +301,7 @@ export const EditPolicyModal: React.FC<EditPolicyModalProps> = ({
           <KeyStrategySelector value={keyStrategy} onChange={setKeyStrategy} />
 
           <SensitiveRouteFields endpoint={endpoint} value={protection} onChange={setProtection} settings={protectionSettings} />
+          <AdvancedProtectionFields value={protection} onChange={setProtection} settings={protectionSettings} />
 
           {/* Failure Semantics & Status */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -1,4 +1,4 @@
-import { SensitiveRouteCategory, SignalMode } from '../types/policy';
+import { SensitiveRouteCategory, SignalMode, SignalName } from '../types/policy';
 import { formatDuration } from './policyFormat';
 
 export const SENSITIVE_CATEGORY_LABEL: Record<SensitiveRouteCategory, string> = {
@@ -38,6 +38,35 @@ export const SIGNAL_MODE_TONE: Record<SignalMode, string> = {
   SHADOW: 'text-[#ff5a36]',
   ENFORCE: 'text-[#4edea3]',
 };
+
+/** Adaptive detectors an account or policy can switch between Off, Shadow and Enforce. */
+export const DETECTOR_SIGNALS: { signal: Exclude<SignalName, 'SENSITIVE_ROUTE_GUARD'>; label: string; hint: string }[] = [
+  {
+    signal: 'TRAFFIC_ANOMALY',
+    label: 'Traffic anomaly',
+    hint: 'Learns each route’s usual traffic and halves its limits while traffic is far above normal.',
+  },
+  {
+    signal: 'TEMPORARY_BAN',
+    label: 'Temporary bans',
+    hint: 'Bans callers that keep sending requests after a 429, for longer on every repeat.',
+  },
+  {
+    signal: 'CREDENTIAL_STUFFING',
+    label: 'Credential stuffing',
+    hint: 'Many usernames failing to log in from one caller. Needs login outcomes sent to /v1/feedback.',
+  },
+  {
+    signal: 'ENUMERATION',
+    label: 'Enumeration',
+    hint: 'Walking IDs, scanning paths or mostly 404s. Needs path in /v1/check and status codes in /v1/feedback.',
+  },
+  {
+    signal: 'RED_ZONE',
+    label: 'Red zones',
+    hint: 'Callers with repeated findings: elevated zones get half the limit, critical zones are blocked.',
+  },
+];
 
 export function formatGuard(limit: number, windowMs: number): string {
   return `${limit} per ${formatDuration(windowMs)}`;
