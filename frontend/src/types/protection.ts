@@ -14,8 +14,12 @@ export interface ProtectionSettings {
   globalDefaults: Partial<Record<SignalName, SignalMode>>;
   effectiveModes: Record<SignalName, SignalMode>;
   sensitiveRoutes: SensitiveRouteEntry[];
+  /** Device fingerprints accepted in /v1/check (opt-in). */
+  deviceSignals?: boolean;
 }
 
+/** The PUT replaces every setting: send the full set, not only the one being changed. */
 export interface UpdateProtectionRequest {
   signalModes: Partial<Record<SignalName, SignalMode>>;
+  deviceSignals?: boolean;
 }

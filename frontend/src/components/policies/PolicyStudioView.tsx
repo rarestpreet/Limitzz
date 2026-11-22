@@ -106,7 +106,11 @@ export const PolicyStudioView: React.FC = () => {
     setProtectionSaving(true);
     setProtectionError(null);
     try {
-      setProtection(await updateProtectionSettings({ signalModes: mode ? { SENSITIVE_ROUTE_GUARD: mode } : {} }));
+      // The PUT replaces all settings: keep the account's other signal modes and the device-signals opt-in
+      const signalModes = { ...(protection?.signalModes ?? {}) };
+      delete signalModes.SENSITIVE_ROUTE_GUARD;
+      if (mode) signalModes.SENSITIVE_ROUTE_GUARD = mode;
+      setProtection(await updateProtectionSettings({ signalModes, deviceSignals: protection?.deviceSignals ?? false }));
     } catch (err: any) {
       setProtectionError(err.message || 'Failed to update protection settings');
     } finally {

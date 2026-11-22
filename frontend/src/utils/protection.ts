@@ -60,6 +60,12 @@ export const REASON_DESCRIPTION: Record<string, string> = {
   INTERNAL_ERROR: 'Unexpected error; retry, and quote the decision ID if it persists.',
   OVERRIDE_DENY: 'A block override in your account matched this end user, user id or key.',
   OVERRIDE_ALLOW: 'An allow override matched: limits and protection were skipped (plan checks still count).',
+  TRAFFIC_ANOMALY: 'Traffic on this route is far above its usual level; limits are tightened while it lasts.',
+  TEMPORARY_BAN: 'This caller kept sending requests after being refused and is banned for a while.',
+  CREDENTIAL_STUFFING: 'Many usernames are failing to log in from this caller.',
+  ENUMERATION_SUSPECTED: 'This caller is walking IDs, scanning paths or getting mostly 404s.',
+  RED_ZONE: 'This caller is in a red zone: limits are reduced (elevated) or requests are blocked (critical).',
+  LOAD_SHED: 'Limitzz is overloaded and answered from your policy’s fail mode without checking.',
 };
 
 export function describeReason(code: string): string {

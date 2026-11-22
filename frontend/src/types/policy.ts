@@ -7,7 +7,14 @@ export type KeyStrategyType = 'IP' | 'USER_ID' | 'USER' | 'ENDPOINT' | 'CUSTOM' 
 
 export type SensitiveRouteCategory = 'AUTH_LOGIN' | 'AUTH_OTP' | 'AUTH_SIGNUP' | 'PASSWORD_RESET' | 'SEARCH' | 'CHECKOUT' | 'NONE';
 export type SignalMode = 'OFF' | 'SHADOW' | 'ENFORCE';
-export type SignalName = 'SENSITIVE_ROUTE_GUARD';
+/** Account- and policy-level signals (platform signals such as LOAD_SHED are set by Limitzz only). */
+export type SignalName =
+  | 'SENSITIVE_ROUTE_GUARD'
+  | 'TRAFFIC_ANOMALY'
+  | 'TEMPORARY_BAN'
+  | 'CREDENTIAL_STUFFING'
+  | 'ENUMERATION'
+  | 'RED_ZONE';
 
 /** Per-caller fixed-window allowance of the sensitive-route guard. */
 export interface GuardLimit {
