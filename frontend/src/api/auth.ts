@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import { collectDeviceSignals } from '../utils/deviceSignals';
 import {
   LoginRequest,
   LoginResponse,
@@ -16,8 +17,11 @@ export async function loginCustomer(payload: LoginRequest): Promise<LoginRespons
 }
 
 export async function registerCustomer(payload: RegisterRequest): Promise<UserProfile> {
+  // Hashed, low-detail device summary to stop mass sign-ups (disclosed on the sign-up form)
+  const signal = await collectDeviceSignals({ consent: true });
   return apiFetch<UserProfile>('/auth/register', {
     method: 'POST',
+    headers: signal ? { 'X-Device-Signals': signal } : undefined,
     body: JSON.stringify(payload),
   });
 }

@@ -34,6 +34,8 @@ export interface DecisionResult {
   decisionId?: string;
   /** Reason codes; empty for a normal allow. */
   reasons?: string[];
+  /** Demo only: free checks this visitor has left (guest and device budgets). */
+  guestQuotaRemaining?: number;
 }
 
 export interface GatewayCheckRequest {

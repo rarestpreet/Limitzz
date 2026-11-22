@@ -435,6 +435,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <span>{isBlocked() ? lockedLabel : loading ? 'Registering...' : 'Create Account & Start Session'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
+              <p className="text-[10px] leading-relaxed text-[#77716c]">
+                To stop mass sign-ups we check how many accounts come from one device or network, using a hashed,
+                low-detail device summary (no tracking across sites).
+              </p>
             </form>
           )}
 

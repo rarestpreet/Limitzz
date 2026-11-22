@@ -109,6 +109,8 @@ const NUMBERED = 'font-mono text-[10px] text-[#ef233c] mr-2';
 export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) => {
   const { isAuthenticated, user } = useAuth();
   const guestChecks = usePlanLimits().guestLifetimeChecks.toLocaleString('en-US');
+  // Free demo checks left for this visitor, reported by the server after each check
+  const [guestLeft, setGuestLeft] = useState<number | null>(null);
   const [testMode, setTestMode] = useState<'free' | 'trial'>('free');
   const [trialApiKey, setTrialApiKey] = useState<string>('');
 
@@ -280,7 +282,13 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
         bucketKey: resolvedBucketKey,
         failMode,
       };
-      return await testRateLimitDirect(payload);
+      const result = await testRateLimitDirect(payload);
+      const left = result.guestQuotaRemaining;
+      if (left !== undefined) {
+        // Concurrent runs can finish out of order; the budget only ever goes down
+        setGuestLeft(prev => (prev === null ? left : Math.min(prev, left)));
+      }
+      return result;
     }
   };
 
@@ -681,7 +689,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
         />
         <p className="text-sm text-[#8f8a85] max-w-3xl">
           {testMode === 'free'
-            ? `Fire requests at a sample policy and watch which ones get through. No account needed. Each device gets ${guestChecks} free checks.`
+            ? `Fire requests at a sample policy and watch which ones get through. No account needed. Each device gets ${guestChecks} free checks (counted with a signed visitor cookie and a hashed, low-detail device summary).`
             : 'Run the same tests against your own policies, authenticated with an API key, exactly like your backend would.'}
         </p>
 
@@ -725,7 +733,7 @@ export const QuickTestBench: React.FC<QuickTestBenchProps> = ({ onOpenAuth }) =>
           </div>
 
           <span className="pb-3 text-[11px] font-mono text-[#77716c]">
-            {testMode === 'trial' ? 'Up to 500 requests per run' : `Up to 50 requests per run · ${guestChecks} checks per device`}
+            {testMode === 'trial' ? 'Up to 500 requests per run' : `Up to 50 requests per run · ${guestLeft !== null ? `${guestLeft.toLocaleString('en-US')} free checks left` : `${guestChecks} checks per device`}`}
           </span>
         </div>
       </div>

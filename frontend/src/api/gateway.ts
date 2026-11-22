@@ -2,9 +2,42 @@ import { apiFetch } from './client';
 import { DecisionResult, GatewayCheckRequest, TestRateLimitRequest, TrialRateLimitRequest } from '../types/gateway';
 import { Policy } from '../types/policy';
 import { normalizePolicy } from './policies';
+import { collectDeviceSignals } from '../utils/deviceSignals';
 
 const API_BASE = (import.meta.env.VITE_BASE_URL || '').trim();
 
+const GUEST_TOKEN_KEY = 'limitzz_guest_token';
+
+/**
+ * The demo guest identity is issued by the server as a signed token, kept both in an HttpOnly cookie and
+ * here (sent back as X-Guest-Token), so losing one copy is recovered from the other.
+ */
+async function guestHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {};
+  try {
+    const token = localStorage.getItem(GUEST_TOKEN_KEY);
+    if (token) headers['X-Guest-Token'] = token;
+  } catch {
+    // Storage unavailable: the cookie copy still identifies the guest
+  }
+  // The demo is a free service the visitor asks for; the hashed, low-detail device summary only protects
+  // its free checks from abuse (disclosed next to the demo)
+  const signal = await collectDeviceSignals({ consent: true });
+  if (signal) headers['X-Device-Signals'] = signal;
+  return headers;
+}
+
+function storeGuestToken(response: Response) {
+  const token = response.headers.get('X-Guest-Token');
+  if (!token) return;
+  try {
+    localStorage.setItem(GUEST_TOKEN_KEY, token);
+  } catch {
+    // Storage unavailable: the cookie copy still identifies the guest
+  }
+}
+
+/** Legacy browser-generated id, now only sent as the optional sign-up fingerprint (the server ignores it for limits). */
 export function getGuestId(): string {
   let guestId = localStorage.getItem('limitzz_guest_id');
   if (!guestId) {
@@ -15,7 +48,11 @@ export function getGuestId(): string {
 }
 
 export async function fetchDemoPolicies(): Promise<Policy[]> {
-  const policies = await apiFetch<Policy[]>('/test/rate-limit/policies');
+  const policies = await apiFetch<Policy[]>(
+    '/test/rate-limit/policies',
+    { credentials: 'include', headers: await guestHeaders() },
+    storeGuestToken
+  );
   return Array.isArray(policies) ? policies.map(normalizePolicy) : [];
 }
 
@@ -55,13 +92,21 @@ export async function checkRateLimit(apiKey: string, payload: GatewayCheckReques
 export async function testRateLimitDirect(payload: TestRateLimitRequest): Promise<DecisionResult> {
   const start = performance.now();
   try {
-    const data = await apiFetch<any>('/test/rate-limit/check', {
-      method: 'POST',
-      headers: {
-        'X-Guest-ID': getGuestId(),
+    let guestQuotaRemaining: number | undefined;
+    const data = await apiFetch<any>(
+      '/test/rate-limit/check',
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: await guestHeaders(),
+        body: JSON.stringify(payload),
       },
-      body: JSON.stringify(payload),
-    });
+      response => {
+        storeGuestToken(response);
+        const left = response.headers.get('X-Guest-Quota-Remaining');
+        if (left !== null && /^\d+$/.test(left)) guestQuotaRemaining = parseInt(left, 10);
+      }
+    );
 
     const isAllowed = Boolean(data?.allowed);
 
@@ -74,6 +119,7 @@ export async function testRateLimitDirect(payload: TestRateLimitRequest): Promis
       latencyMs,
       timestamp: new Date().toISOString(),
       bucketKey: payload.bucketKey,
+      guestQuotaRemaining,
     };
   } catch (err: any) {
     // Plan allowance used up: surface it instead of rendering it as a blocked request
@@ -96,7 +142,6 @@ export async function trialRateLimitCheck(
   const start = performance.now();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'X-Guest-ID': getGuestId(),
   };
 
   if (auth.apiKey) {

@@ -49,7 +49,10 @@ export function cleanMessage(message: string): string {
   return message.replace(COOLDOWN_SUFFIX, '').trim();
 }
 
-export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+/**
+ * @param onResponse optional hook to read response headers (called for successful and failed responses)
+ */
+export async function apiFetch<T>(endpoint: string, options: RequestInit = {}, onResponse?: (response: Response) => void): Promise<T> {
   const token = localStorage.getItem('limitzz_token');
   const headers = new Headers(options.headers || {});
 
@@ -65,6 +68,7 @@ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): 
     ...options,
     headers,
   });
+  onResponse?.(response);
 
   if (!response.ok) {
     let errorMessage = `HTTP Error ${response.status}: ${response.statusText}`;

@@ -14,6 +14,8 @@ const API_BASE = (import.meta.env.VITE_BASE_URL || '').trim().replace(/\/$/, '')
 const REASON_ROWS: [string, string][] = [
   ['RATE_LIMIT_EXCEEDED', '429'],
   ['SENSITIVE_ROUTE_GUARD', '429'],
+  ['OVERRIDE_DENY', '429'],
+  ['OVERRIDE_ALLOW', '200'],
   ['QUOTA_DAILY_EXCEEDED', '403'],
   ['QUOTA_LIFETIME_EXCEEDED', '403'],
   ['CALLER_IP_NOT_ALLOWED', '403'],

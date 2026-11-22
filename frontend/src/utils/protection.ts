@@ -58,6 +58,8 @@ export const REASON_DESCRIPTION: Record<string, string> = {
   SERVICE_DEGRADED_FAIL_OPEN: 'Limitzz was briefly unavailable; the policy let the request through.',
   SERVICE_UNAVAILABLE_FAIL_CLOSED: 'Limitzz was briefly unavailable; the policy blocked the request.',
   INTERNAL_ERROR: 'Unexpected error; retry, and quote the decision ID if it persists.',
+  OVERRIDE_DENY: 'A block override in your account matched this end user, user id or key.',
+  OVERRIDE_ALLOW: 'An allow override matched: limits and protection were skipped (plan checks still count).',
 };
 
 export function describeReason(code: string): string {
