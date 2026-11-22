@@ -6,10 +6,13 @@ import com.project.limiter.algorithm.RedisScriptRunner;
 import com.project.limiter.algorithm.ScriptCall;
 import com.project.limiter.algorithm.TokenBucketAlgorithm;
 import com.project.limiter.config.AlgorithmConfig;
+import com.project.limiter.config.IdentityProperties;
 import com.project.limiter.config.RateLimiterLimitsProperties;
 import com.project.limiter.config.SystemDemoDataInitializer;
 import com.project.limiter.dto.request.RateLimitTestRequest;
 import com.project.limiter.dto.response.Decision;
+import com.project.limiter.dto.response.GuestCheckResult;
+import com.project.limiter.model.identity.GuestIdentity;
 import com.project.limiter.dto.response.PolicyResponse;
 import com.project.limiter.exception.QuotaExceededException;
 import com.project.limiter.model.Policy;
@@ -22,6 +25,7 @@ import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.service.RateLimiterTestService;
 import com.project.limiter.service.ServiceHealthRegistry;
 import com.project.limiter.utils.EntityMapper;
+import com.project.limiter.utils.LogSanitizer;
 import com.project.limiter.utils.LogThrottle;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,6 +49,7 @@ public class RateLimiterTestServiceImpl implements RateLimiterTestService {
     private final RedisScriptRunner scriptRunner;
     private final RedisScript<Long> incrementScript;
     private final RateLimiterLimitsProperties limitsProperties;
+    private final IdentityProperties identityProperties;
 
     private volatile List<PolicyResponse> cachedDemoPolicies = null;
 
@@ -65,12 +70,14 @@ public class RateLimiterTestServiceImpl implements RateLimiterTestService {
     }
 
     @Override
-    public Decision checkFreeRateLimit(RateLimitTestRequest request, String clientIp, String guestId) {
-        // 1. Enforce guest lifetime quota per device/ip
+    public GuestCheckResult checkFreeRateLimit(RateLimitTestRequest request, String clientIp, GuestIdentity guest) {
+        // 1. Guest budgets: per signed guest token and per device (IP range + request fingerprint).
+        // Clearing cookies changes the token but not the device; changing networks changes the device but not the token.
         long guestLifetimeQuota = limitsProperties.getGuest().getLifetimeQuota();
+        long deviceQuota = Math.max(1L, Math.round(guestLifetimeQuota * identityProperties.getGuestDeviceQuotaFactor()));
         String sanitizedIp = (clientIp != null && !clientIp.isBlank()) ? clientIp.trim() : "anonymous";
-        String guestIdentifier = (guestId != null && !guestId.isBlank()) ? guestId.trim() : "anon";
-        String guestQuotaKey = "quota:guest:" + sanitizedIp + ":" + guestIdentifier;
+        String tokenQuotaKey = "quota:guest:token:" + guest.guestId();
+        String deviceQuotaKey = "quota:guest:device:" + guest.deviceKey();
 
         // 2. Resolve DB Policy (using in-memory policy cache first, fallback to DB)
         Policy dbPolicy = null;
@@ -121,7 +128,7 @@ public class RateLimiterTestServiceImpl implements RateLimiterTestService {
         // Fast-fail health check before calling Redis
         if (!serviceHealthRegistry.isServiceUp(ServiceName.REDIS)) {
             log.warn("Redis is DOWN in ServiceHealthRegistry. Applying fail-safe mode: {}", failMode);
-            return executeFailSafe(failMode);
+            return new GuestCheckResult(executeFailSafe(failMode), null);
         }
 
         AlgorithmType type = dbPolicy.getAlgorithmType();
@@ -147,23 +154,28 @@ public class RateLimiterTestServiceImpl implements RateLimiterTestService {
         List<Object> results;
         try {
             results = scriptRunner.executeAll(List.of(
-                    new ScriptCall(incrementScript, List.of(guestQuotaKey), List.of()),
+                    new ScriptCall(incrementScript, List.of(tokenQuotaKey), List.of()),
+                    new ScriptCall(incrementScript, List.of(deviceQuotaKey), List.of()),
                     algorithmCall));
         } catch (Exception ex) {
             log.error("Redis failure during free rate limit check. Marking REDIS down: {}", ex.getMessage());
             serviceHealthRegistry.recordFailure(ServiceName.REDIS, ex.getMessage());
-            return executeFailSafe(failMode);
+            return new GuestCheckResult(executeFailSafe(failMode), null);
         }
 
-        long guestCount = ((Number) results.get(0)).longValue();
-        if (guestCount > guestLifetimeQuota) {
-            if (LogThrottle.shouldLog(guestQuotaKey, 60_000L)) {
-                log.warn("Guest lifetime quota exceeded for {}: count {}", guestQuotaKey, guestCount);
+        long tokenCount = ((Number) results.get(0)).longValue();
+        long deviceCount = ((Number) results.get(1)).longValue();
+        long remaining = Math.max(0L, Math.min(guestLifetimeQuota - tokenCount, deviceQuota - deviceCount));
+        if (tokenCount > guestLifetimeQuota || deviceCount > deviceQuota) {
+            if (LogThrottle.shouldLog("guest-quota:" + guest.deviceKey(), 60_000L)) {
+                log.warn("Guest demo quota exceeded (guest {}, device {}): guest count {}/{}, device count {}/{}",
+                        LogSanitizer.pseudonymize(guest.guestId()), guest.deviceKey(), tokenCount, guestLifetimeQuota,
+                        deviceCount, deviceQuota);
             }
             throw new QuotaExceededException("This device has used its " + guestLifetimeQuota + " free demo checks. Create a free account to keep testing.");
         }
 
-        return Algorithm.decode(results.get(1), type.name());
+        return new GuestCheckResult(Algorithm.decode(results.get(2), type.name()), remaining);
     }
 
     private Decision executeFailSafe(FailMode failMode) {

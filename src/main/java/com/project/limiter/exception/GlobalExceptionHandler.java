@@ -204,6 +204,22 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).headers(headers).body(response);
     }
 
+    @ExceptionHandler(AbuseDetectedException.class)
+    public ResponseEntity<ExceptionResponseDTO> handleAbuseDetectedException(AbuseDetectedException ex) {
+        warnThrottled("Abuse refused ({}): {}", ex.getCode(), ex.getMessage());
+        HttpHeaders headers = new HttpHeaders();
+        if (ex.getRetryAfterSeconds() != null) {
+            headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()));
+        }
+        ExceptionResponseDTO response = ExceptionResponseDTO.builder()
+                .status(ex.getStatus().value())
+                .error(ex.getStatus().getReasonPhrase())
+                .message(ex.getMessage())
+                .timestamp(LocalDateTime.now())
+                .build();
+        return ResponseEntity.status(ex.getStatus()).headers(headers).body(response);
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ExceptionResponseDTO> handleIllegalArgumentException(IllegalArgumentException ex) {
         warnThrottled("Bad request: {}", ex.getMessage());

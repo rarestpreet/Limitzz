@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /**
  * Resolves the rollout mode of a signal for one request: policy setting, else tenant setting,
- * else the global default, else OFF.
+ * else the global default, else OFF. Platform-scoped signals use the global default only.
  */
 public interface SignalModeResolver {
 

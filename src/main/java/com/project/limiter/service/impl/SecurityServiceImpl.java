@@ -15,9 +15,13 @@ import com.project.limiter.model.enums.CustomerAccountStatus;
 import com.project.limiter.repository.CustomerRepository;
 import com.project.limiter.service.AuthRateLimiterService;
 import com.project.limiter.service.EmailService;
+import com.project.limiter.config.IdentityProperties;
+import com.project.limiter.model.identity.RequestTraits;
+import com.project.limiter.service.RequestFingerprintService;
+import com.project.limiter.service.EmailDomainService;
 import com.project.limiter.service.SecurityService;
+import com.project.limiter.service.SignupAbuseService;
 import com.project.limiter.utils.EntityMapper;
-import com.project.limiter.utils.HashUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -26,6 +30,8 @@ import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -38,6 +44,12 @@ public class SecurityServiceImpl implements SecurityService {
     private final EmailService emailService;
     private final PasswordEncoder passwordEncoder;
     private final AuthRateLimiterService authRateLimiterService;
+    private final RequestFingerprintService requestFingerprintService;
+    private final IdentityProperties identityProperties;
+    private final SignupAbuseService signupAbuseService;
+    private final EmailDomainService emailDomainService;
+
+    private static final String REGISTRATION_TENANT = "limitzz-registration";
 
     private static final Duration SESSION_TTL = Duration.ofHours(4);
     private static final Duration OTP_TTL = Duration.ofMinutes(5);
@@ -45,26 +57,33 @@ public class SecurityServiceImpl implements SecurityService {
 
     @Override
     public CustomerResponse register(RegisterRequest request) {
-        return register(request, "unknown");
+        return register(request, new RequestTraits("unknown", List.of(), "none", "", "", "", "", "", "", ""));
     }
 
     @Override
-    public CustomerResponse register(RegisterRequest request, String clientIp) {
-        log.info("Registering new customer with email: {} from ip: {}", request.getEmail(), clientIp);
+    public CustomerResponse register(RegisterRequest request, RequestTraits traits) {
+        log.info("Registering new customer with email: {} from ip: {}", request.getEmail(), traits.clientIp());
         if (customerRepository.findByEmail(request.getEmail()).isPresent()) {
             throw new EmailAlreadyExistException("Email " + request.getEmail() + " is already registered");
         }
 
-        // Anti-abuse: compute registration fingerprint from IP and client fingerprint
-        String ipPart = (clientIp != null && !clientIp.isBlank()) ? clientIp.trim() : "unknown";
-        String fpPart = (request.getFingerprint() != null && !request.getFingerprint().isBlank())
-                ? request.getFingerprint().trim()
-                : "guest-default";
-        String registrationFingerprint = HashUtil.hashSha256(ipPart + ":" + fpPart);
+        // Anti-abuse (I3): the device is derived on the server from the IP range and request fingerprint. The
+        // client-supplied "fingerprint" is attacker-controlled, so it no longer takes part in the decision.
+        String registrationFingerprint = requestFingerprintService.deviceKey(traits, REGISTRATION_TENANT);
+        String normalizedEmail = emailDomainService.normalize(request.getEmail());
 
-        if (customerRepository.existsByRegistrationFingerprint(registrationFingerprint)) {
-            log.warn("Free tier abuse detected: duplicate account registration attempted for fingerprint: {}", registrationFingerprint);
-            throw new IllegalArgumentException("An account has already been registered from this device or network. Free tier is limited to one account per user.");
+        // Sign-up abuse rules (I6): watched in SHADOW, refused in ENFORCE
+        signupAbuseService.assess(request.getEmail(), normalizedEmail, registrationFingerprint, traits);
+
+        IdentityProperties.Registration limits = identityProperties.getRegistration();
+        long recent = customerRepository.countByRegistrationFingerprintAndCreatedAtAfter(
+                registrationFingerprint, LocalDateTime.now().minus(limits.getWindow()));
+        if (recent >= limits.getMaxPerDevice()) {
+            log.warn("Free tier abuse detected: {} accounts already registered from device {} in the last {} days",
+                    recent, registrationFingerprint, limits.getWindow().toDays());
+            signupAbuseService.recordDeviceLimit(registrationFingerprint);
+            throw new IllegalArgumentException("Too many accounts have been registered from this device or network recently. "
+                    + "The free tier is limited to one account per user.");
         }
 
         String hashedPassword = passwordEncoder.encode(request.getPassword());
@@ -74,6 +93,7 @@ public class SecurityServiceImpl implements SecurityService {
                 .password(hashedPassword)
                 .status(CustomerAccountStatus.ACTIVE)
                 .registrationFingerprint(registrationFingerprint)
+                .normalizedEmail(normalizedEmail)
                 .build();
 
         Customer saved = customerRepository.save(customer);

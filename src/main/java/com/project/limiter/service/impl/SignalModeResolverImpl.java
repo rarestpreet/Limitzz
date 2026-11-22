@@ -23,6 +23,11 @@ public class SignalModeResolverImpl implements SignalModeResolver {
 
     @Override
     public SignalMode resolve(SignalName signal, Policy policy, UUID customerId) {
+        // Platform signals protect Limitzz itself: only the global setting applies
+        if (signal.scope() == SignalName.Scope.PLATFORM) {
+            SignalMode global = modeOf(protectionProperties.getSignalDefaults(), signal);
+            return global != null ? global : SignalMode.OFF;
+        }
         if (policy != null && policy.getProtection() != null) {
             SignalMode policyMode = modeOf(policy.getProtection().getSignalModes(), signal);
             if (policyMode != null) {

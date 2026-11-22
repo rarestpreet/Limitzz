@@ -42,4 +42,20 @@ public class RedisScriptConfig {
         script.setResultType(Long.class);
         return script;
     }
+
+    @Bean
+    public RedisScript<List> windowCountScript() {
+        DefaultRedisScript<List> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("scripts/window_count.lua"));
+        script.setResultType(List.class);
+        return script;
+    }
+
+    @Bean
+    public RedisScript<Long> watchMarkScript() {
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("scripts/watch_mark.lua"));
+        script.setResultType(Long.class);
+        return script;
+    }
 }

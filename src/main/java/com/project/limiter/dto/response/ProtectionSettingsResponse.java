@@ -24,4 +24,6 @@ public class ProtectionSettingsResponse {
     private Map<SignalName, SignalMode> globalDefaults;
     private Map<SignalName, SignalMode> effectiveModes;
     private List<SensitiveRouteRegistry.Entry> sensitiveRoutes;
+    /** Whether /v1/check accepts client device fingerprints for this account (I9 opt-in). */
+    private boolean deviceSignals;
 }

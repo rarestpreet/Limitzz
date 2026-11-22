@@ -38,6 +38,10 @@ public class Customer extends BaseModel {
     @Column(name = "registration_fingerprint", length = 255)
     private String registrationFingerprint;
 
+    /** Canonical email (lower case, no "+tag", Gmail without dots) used to detect alias sign-ups. */
+    @Column(name = "normalized_email", length = 255)
+    private String normalizedEmail;
+
     /** Optional tenant-wide signal modes; null means global defaults apply. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "protection", columnDefinition = "jsonb")

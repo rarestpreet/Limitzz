@@ -34,7 +34,9 @@ public class CorsConfig {
                 "X-RateLimit-Limit",
                 "X-RateLimit-Remaining",
                 "X-RateLimit-Reset",
-                "X-RateLimit-Degraded"));
+                "X-RateLimit-Degraded",
+                "X-Guest-Token",
+                "X-Guest-Quota-Remaining"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 

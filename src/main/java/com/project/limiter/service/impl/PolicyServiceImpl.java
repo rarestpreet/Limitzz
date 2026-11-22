@@ -19,6 +19,7 @@ import com.project.limiter.repository.PolicyRepository;
 import com.project.limiter.repository.ProjectRepository;
 import com.project.limiter.service.PolicyService;
 import com.project.limiter.specification.PolicySpecification;
+import com.project.limiter.model.enums.SignalName;
 import com.project.limiter.service.SensitiveRouteRegistry;
 import com.project.limiter.utils.EntityMapper;
 import lombok.RequiredArgsConstructor;
@@ -53,6 +54,9 @@ public class PolicyServiceImpl implements PolicyService {
 
         // Validate algorithmConfig matches algorithmType
         validateConfigMatchesType(request.getAlgorithmType(), request.getAlgorithmConfig());
+        if (request.getProtection() != null) {
+            SignalName.requireTenantScope(request.getProtection().getSignalModes());
+        }
 
         // Uniqueness: name must not conflict within the same project
         if (policyRepository.existsByProjectIdAndName(projectId, request.getName())) {
@@ -122,6 +126,9 @@ public class PolicyServiceImpl implements PolicyService {
 
         // Validate algorithmConfig matches algorithmType
         validateConfigMatchesType(request.getAlgorithmType(), request.getAlgorithmConfig());
+        if (request.getProtection() != null) {
+            SignalName.requireTenantScope(request.getProtection().getSignalModes());
+        }
 
         UUID projectId = policy.getProject().getId();
 

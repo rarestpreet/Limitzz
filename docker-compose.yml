@@ -61,6 +61,12 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/limitzz_db
       REDIS_URL: redis://redis:6379
       REDIS_HOST: redis
+      # Local only: lets the k6 workload send X-JA4 directly (the edge profile strips client values like production)
+      LIMITZZ_TLS_FINGERPRINT_ENABLED: "true"
+      # Local-only defaults so guest tokens and fingerprints survive restarts and tamper detection is active;
+      # production sets real secrets through its env files
+      LIMITZZ_GUEST_TOKEN_SECRET: ${LIMITZZ_GUEST_TOKEN_SECRET:-local-dev-guest-token-secret-change-me}
+      LIMITZZ_FINGERPRINT_SECRET: ${LIMITZZ_FINGERPRINT_SECRET:-local-dev-fingerprint-secret-change-me}
     depends_on:
       postgres:
         condition: service_healthy

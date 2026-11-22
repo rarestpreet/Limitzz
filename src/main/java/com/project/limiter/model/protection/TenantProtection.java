@@ -24,4 +24,10 @@ public class TenantProtection {
 
     @Builder.Default
     private Map<SignalName, SignalMode> signalModes = new EnumMap<>(SignalName.class);
+
+    /**
+     * Opt-in (I9): accept the client device fingerprint ("deviceFingerprint" in /v1/check, produced by the browser
+     * collector). Off by default; enabling it means the tenant has a lawful basis / consent for collecting it.
+     */
+    private Boolean deviceSignals;
 }

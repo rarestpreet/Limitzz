@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,6 +15,10 @@ import java.util.UUID;
 public interface CustomerRepository extends JpaRepository<Customer, UUID> {
     Optional<Customer> findByEmail(String email);
     boolean existsByRegistrationFingerprint(String registrationFingerprint);
+
+    boolean existsByNormalizedEmail(String normalizedEmail);
+
+    long countByRegistrationFingerprintAndCreatedAtAfter(String registrationFingerprint, LocalDateTime createdAfter);
 
     /** Loads only the tenant protection settings, without the rest of the customer row. */
     @Query("select c.protection from Customer c where c.id = :id")

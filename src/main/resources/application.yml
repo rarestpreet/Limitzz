@@ -71,7 +71,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: ${ACTUATOR_ENDPOINTS:health,info,metrics}
+        include: ${ACTUATOR_ENDPOINTS:health,info,metrics,watchlist}
   endpoint:
     health:
       show-details: when_authorized
@@ -92,10 +92,52 @@ limitzz:
       lifetime-quota: ${LIMITZZ_LIMITS_LIFETIME_KEY_QUOTA:10000}
     guest:
       lifetime-quota: ${LIMITZZ_LIMITS_GUEST_LIFETIME_QUOTA:1000}
+  identity:
+    # HMAC secrets: set both in production (blank = random per process, so values reset on restart)
+    fingerprint-secret: ${LIMITZZ_FINGERPRINT_SECRET:}
+    guest-token:
+      secret: ${LIMITZZ_GUEST_TOKEN_SECRET:}
+      previous-secret: ${LIMITZZ_GUEST_TOKEN_PREVIOUS_SECRET:}
+      ttl: ${LIMITZZ_GUEST_TOKEN_TTL:30d}
+      rotate-after: ${LIMITZZ_GUEST_TOKEN_ROTATE_AFTER:7d}
+      cookie-name: lz_gid
+      # Lax for a console on the same site as the API; None with secure=true when served from another site
+      cookie-same-site: ${LIMITZZ_GUEST_COOKIE_SAME_SITE:Lax}
+      cookie-secure: ${LIMITZZ_GUEST_COOKIE_SECURE:false}
+    # Guest demo budget per device (IP range + request fingerprint) as a multiple of the per-guest quota
+    guest-device-quota-factor: ${LIMITZZ_GUEST_DEVICE_QUOTA_FACTOR:1.0}
+    registration:
+      max-per-device: ${LIMITZZ_MAX_REGISTRATIONS_PER_DEVICE:3}
+      window: ${LIMITZZ_REGISTRATION_WINDOW:30d}
+    # JA4 / JA3 from X-JA4 / X-JA3: enable only when the TLS-terminating edge sets them (Nginx strips client values)
+    tls-fingerprint-enabled: ${LIMITZZ_TLS_FINGERPRINT_ENABLED:false}
+  abuse:
+    watchlist:
+      ttl: ${LIMITZZ_WATCHLIST_TTL:24h}
+      max-entries: ${LIMITZZ_WATCHLIST_MAX_ENTRIES:10000}
+    churn:
+      window: 1h
+      max-per-device: ${LIMITZZ_CHURN_MAX_PER_DEVICE:5}
+      max-per-ip-range: ${LIMITZZ_CHURN_MAX_PER_IP_RANGE:30}
+      max-per-device-signal: ${LIMITZZ_CHURN_MAX_PER_DEVICE_SIGNAL:5}
+    tampering:
+      window: 1h
+      max-per-device: ${LIMITZZ_TAMPER_MAX_PER_DEVICE:3}
+    signup:
+      window: 1h
+      max-per-ip-range: ${LIMITZZ_SIGNUP_MAX_PER_IP_RANGE:10}
+      max-per-device: ${LIMITZZ_SIGNUP_MAX_PER_DEVICE:3}
+      max-per-device-signal: ${LIMITZZ_SIGNUP_MAX_PER_DEVICE_SIGNAL:3}
+      mx-check: ${LIMITZZ_SIGNUP_MX_CHECK:true}
+      mx-timeout: 2s
   protection:
     # Rollout mode per signal when neither the policy nor the tenant sets one: OFF | SHADOW | ENFORCE
     signal-defaults:
       SENSITIVE_ROUTE_GUARD: ${LIMITZZ_SIGNAL_SENSITIVE_ROUTE_GUARD:SHADOW}
+      # Platform signals (free demo and sign-up); set globally only
+      IDENTITY_CHURN: ${LIMITZZ_SIGNAL_IDENTITY_CHURN:SHADOW}
+      TOKEN_TAMPERING: ${LIMITZZ_SIGNAL_TOKEN_TAMPERING:SHADOW}
+      SIGNUP_ABUSE: ${LIMITZZ_SIGNAL_SIGNUP_ABUSE:SHADOW}
     # Built-in sensitive route registry. Patterns are regular expressions matched against the lower-cased
     # endpoint without a trailing slash; categories are checked in this order. limit / window-ms is the
     # default guard allowance per caller (end-user IP, else user ID, else calling server IP).

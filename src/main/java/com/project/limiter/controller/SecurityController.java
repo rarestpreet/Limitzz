@@ -8,6 +8,7 @@ import com.project.limiter.dto.response.CustomerResponse;
 import com.project.limiter.dto.response.LoginResponse;
 import com.project.limiter.service.SecurityService;
 import com.project.limiter.utils.ClientIpUtil;
+import com.project.limiter.utils.RequestTraitsUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,8 +34,7 @@ public class SecurityController {
     public ResponseEntity<CustomerResponse> register(
             @Valid @RequestBody RegisterRequest request,
             HttpServletRequest servletRequest) {
-        String clientIp = ClientIpUtil.extractClientIp(servletRequest);
-        CustomerResponse response = securityService.register(request, clientIp);
+        CustomerResponse response = securityService.register(request, RequestTraitsUtil.extract(servletRequest));
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 

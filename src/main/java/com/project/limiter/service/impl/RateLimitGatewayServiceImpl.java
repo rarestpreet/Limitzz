@@ -6,6 +6,7 @@ import com.project.limiter.algorithm.RedisScriptRunner;
 import com.project.limiter.algorithm.ScriptCall;
 import com.project.limiter.algorithm.TokenBucketAlgorithm;
 import com.project.limiter.cache.PolicyCacheService;
+import com.project.limiter.cache.TenantProtectionCacheService;
 import com.project.limiter.config.AnchoredWindowConfig;
 import com.project.limiter.config.TokenBucketConfig;
 import com.project.limiter.dto.request.RateLimitCheckRequest;
@@ -17,9 +18,11 @@ import com.project.limiter.exception.QuotaExceededException;
 import com.project.limiter.exception.ResourceNotFoundException;
 import com.project.limiter.model.ApiKey;
 import com.project.limiter.model.Policy;
+import com.project.limiter.model.TrafficOverride;
 import com.project.limiter.model.decision.DecisionTrace;
 import com.project.limiter.model.enums.AlgorithmType;
 import com.project.limiter.model.enums.FailMode;
+import com.project.limiter.model.enums.OverrideType;
 import com.project.limiter.model.enums.PolicyStatus;
 import com.project.limiter.model.enums.ReasonCode;
 import com.project.limiter.model.enums.SensitiveRouteCategory;
@@ -34,6 +37,7 @@ import com.project.limiter.service.RateLimitGatewayService;
 import com.project.limiter.service.SensitiveRouteRegistry;
 import com.project.limiter.service.ServiceHealthRegistry;
 import com.project.limiter.service.SignalModeResolver;
+import com.project.limiter.service.TrafficOverrideService;
 import com.project.limiter.utils.IpAddressMatcherUtil;
 import com.project.limiter.utils.LogSanitizer;
 import com.project.limiter.utils.LogThrottle;
@@ -43,6 +47,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -55,6 +61,7 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
 
     private static final long REJECTION_LOG_INTERVAL_MS = 60_000L;
     private static final long OUTAGE_LOG_INTERVAL_MS = 10_000L;
+    private static final long MAX_OVERRIDE_RETRY_AFTER_SECONDS = 3600L;
 
     private final ApiKeyService apiKeyService;
     private final PolicyRepository policyRepository;
@@ -65,6 +72,8 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
     private final PolicyCacheService policyCacheService;
     private final SensitiveRouteRegistry sensitiveRouteRegistry;
     private final SignalModeResolver signalModeResolver;
+    private final TrafficOverrideService trafficOverrideService;
+    private final TenantProtectionCacheService tenantProtectionCacheService;
 
     /** Sensitive-route guard planned for this request (null when the signal is off or the route is not sensitive). */
     private record GuardPlan(SensitiveRouteCategory category, SignalMode mode, GuardLimit limit, String bucketKey) {
@@ -119,6 +128,21 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
         String targetKey = policy.getKeyStrategy().resolveKey(context);
         String bucketKey = policy.getId() + ":" + targetKey;
         long limit = getLimit(policy);
+
+        // 3b. Operator overrides come before any detector (I4): DENY refuses, ALLOW skips limits and detectors
+        // Client device fingerprints are used only for accounts that opted in (I9)
+        String deviceFingerprint = tenantProtectionCacheService.get(apiKey.getCustomer().getId())
+                .filter(p -> Boolean.TRUE.equals(p.getDeviceSignals()))
+                .map(p -> request.getDeviceFingerprint())
+                .orElse(null);
+        Optional<TrafficOverride> override = trafficOverrideService.match(
+                apiKey.getCustomer().getId(), request.getClientIp(), request.getUserId(), apiKey.getPrefix(), deviceFingerprint);
+        if (override.isPresent()) {
+            return override.get().getType() == OverrideType.DENY
+                    ? denyByOverride(override.get(), limit, decisionTrace)
+                    : allowByOverride(apiKey, limit, decisionTrace);
+        }
+
         GuardPlan guard = planGuard(policy, apiKey, request, callerIp);
 
         // Check health registry before invoking Redis
@@ -228,6 +252,77 @@ public class RateLimitGatewayServiceImpl implements RateLimitGatewayService {
                 .retryAfterSeconds(retryAfterSeconds)
                 .degraded(false)
                 .responseBody(body)
+                .build();
+    }
+
+    /** A deny override refuses like a rate limit (429), retrying no earlier than the override's expiry (max 1 hour). */
+    private RateLimitGatewayDecision denyByOverride(TrafficOverride override, long limit, DecisionTrace trace) {
+        trace.add(ReasonCode.OVERRIDE_DENY);
+        long retryAfterSeconds = MAX_OVERRIDE_RETRY_AFTER_SECONDS;
+        if (override.getExpiresAt() != null) {
+            long untilExpiry = Duration.between(Instant.now(), override.getExpiresAt()).getSeconds();
+            retryAfterSeconds = Math.max(1L, Math.min(untilExpiry, MAX_OVERRIDE_RETRY_AFTER_SECONDS));
+        }
+        if (log.isDebugEnabled()) {
+            log.debug("Decision {} refused by override {}", trace.getDecisionId(), override.getId());
+        }
+        return RateLimitGatewayDecision.builder()
+                .allowed(false)
+                .limit(limit)
+                .remaining(0L)
+                .resetSeconds(retryAfterSeconds)
+                .retryAfterSeconds(retryAfterSeconds)
+                .degraded(false)
+                .responseBody(RateLimitCheckResponse.builder()
+                        .allowed(false)
+                        .remaining(0L)
+                        .resetAfterMs(retryAfterSeconds * 1000L)
+                        .retryAfterMs(retryAfterSeconds * 1000L)
+                        .reason(ReasonCode.OVERRIDE_DENY.name())
+                        .decisionId(trace.getDecisionId())
+                        .reasons(trace.reasonNames())
+                        .build())
+                .build();
+    }
+
+    /**
+     * An allow override skips the policy limit and every detector. Plan quotas still apply (they are billing,
+     * not protection); if Redis is unavailable the request is simply allowed.
+     */
+    private RateLimitGatewayDecision allowByOverride(ApiKey apiKey, long limit, DecisionTrace trace) {
+        trace.add(ReasonCode.OVERRIDE_ALLOW);
+        if (serviceHealthRegistry.isServiceUp(ServiceName.REDIS)) {
+            Object quotaResult = null;
+            try {
+                quotaResult = scriptRunner.execute(apiKeyService.prepareQuotaCheck(apiKey));
+            } catch (Exception ex) {
+                serviceHealthRegistry.recordFailure(ServiceName.REDIS, ex.getMessage());
+            }
+            if (quotaResult != null) {
+                try {
+                    apiKeyService.enforceQuota(apiKey, quotaResult);
+                } catch (QuotaExceededException ex) {
+                    trace.add(ex.getReason());
+                    throw ex;
+                }
+            }
+        }
+        return RateLimitGatewayDecision.builder()
+                .allowed(true)
+                .limit(limit)
+                .remaining(limit)
+                .resetSeconds(0L)
+                .retryAfterSeconds(null)
+                .degraded(false)
+                .responseBody(RateLimitCheckResponse.builder()
+                        .allowed(true)
+                        .remaining(limit)
+                        .resetAfterMs(0L)
+                        .retryAfterMs(null)
+                        .reason(null)
+                        .decisionId(trace.getDecisionId())
+                        .reasons(trace.reasonNames())
+                        .build())
                 .build();
     }
 

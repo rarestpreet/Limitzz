@@ -14,6 +14,7 @@ import com.project.limiter.model.enums.SignalName;
 import com.project.limiter.model.protection.TenantProtection;
 import com.project.limiter.repository.CustomerRepository;
 import com.project.limiter.service.CustomerService;
+import com.project.limiter.service.EmailDomainService;
 import com.project.limiter.service.SensitiveRouteRegistry;
 import com.project.limiter.utils.EntityMapper;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class CustomerServiceImpl implements CustomerService {
     private final ProtectionProperties protectionProperties;
     private final SensitiveRouteRegistry sensitiveRouteRegistry;
     private final TenantProtectionCacheService tenantProtectionCacheService;
+    private final EmailDomainService emailDomainService;
 
     @Override
     public CustomerResponse getCustomerProfile(UUID id) {
@@ -57,6 +59,7 @@ public class CustomerServiceImpl implements CustomerService {
 
         customer.setName(request.getName());
         customer.setEmail(request.getEmail());
+        customer.setNormalizedEmail(emailDomainService.normalize(request.getEmail()));
         customer.markUpdatedAt();
         Customer savedCustomer = customerRepository.save(customer);
         return EntityMapper.toCustomerResponse(savedCustomer);
@@ -89,6 +92,7 @@ public class CustomerServiceImpl implements CustomerService {
         if (updated.getSignalModes() == null) {
             updated.setSignalModes(new EnumMap<>(SignalName.class));
         }
+        SignalName.requireTenantScope(updated.getSignalModes());
         customer.setProtection(updated);
         customer.markUpdatedAt();
         customerRepository.save(customer);
@@ -102,9 +106,16 @@ public class CustomerServiceImpl implements CustomerService {
             tenantModes.putAll(protection.getSignalModes());
         }
         Map<SignalName, SignalMode> defaults = new EnumMap<>(SignalName.class);
-        defaults.putAll(protectionProperties.getSignalDefaults());
+        protectionProperties.getSignalDefaults().forEach((signal, mode) -> {
+            if (signal.scope() == SignalName.Scope.TENANT) {
+                defaults.put(signal, mode);
+            }
+        });
         Map<SignalName, SignalMode> effective = new EnumMap<>(SignalName.class);
         for (SignalName signal : SignalName.values()) {
+            if (signal.scope() != SignalName.Scope.TENANT) {
+                continue;
+            }
             effective.put(signal, tenantModes.getOrDefault(signal, defaults.getOrDefault(signal, SignalMode.OFF)));
         }
         return ProtectionSettingsResponse.builder()
@@ -112,6 +123,7 @@ public class CustomerServiceImpl implements CustomerService {
                 .globalDefaults(defaults)
                 .effectiveModes(effective)
                 .sensitiveRoutes(sensitiveRouteRegistry.entries())
+                .deviceSignals(protection != null && Boolean.TRUE.equals(protection.getDeviceSignals()))
                 .build();
     }
 }
