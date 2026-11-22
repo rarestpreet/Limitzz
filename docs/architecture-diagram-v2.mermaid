@@ -18,7 +18,11 @@ flowchart TD
         OverrideCheck{"Operator overrides\nDENY: 429 OVERRIDE_DENY\nALLOW: skip limits (quota still counted)"}
         GuardPlanner["Sensitive Route Guard\n(registry: login, OTP, signup, reset, search, checkout)"]
         ModeResolver{"Signal mode\npolicy > tenant > global\nOFF / SHADOW / ENFORCE"}
-        AlgoEngine["Script Runner\n(one round-trip: quota + algorithm + guard)"]
+        LoadShed{"Load shedding (A8)\nin-flight + extreme global anomaly\nguests first, tenants last\nshed = answer from failMode, LOAD_SHED"}
+        Firewall["Adaptive protection (A1-A3, A6, A7)\nlocal ban / CRITICAL zone: refuse without Redis\nroute anomaly or ELEVATED zone: tighten limits"]
+        FirewallState["Firewall state cache\n(in-process: anomalies, bans, zones)"]
+        AlgoEngine["Script Runner\n(one round-trip: quota + algorithm + guard\n+ baselines / bans / zones + enumeration)"]
+        FirewallScript["firewall_check.lua\nEWMA baselines (global, tenant, route, key)\nban + zone state per IP / user / device"]
         QuotaScript["API Key Quota\n(Lua script: daily + lifetime + usage)"]
         TokenBucket["Token Bucket\n(Lua script)"]
         AnchoredWindow["Anchored Window\n(Lua script)"]
@@ -36,6 +40,10 @@ flowchart TD
         SecurityAPI["Security Service\n(/auth/register, login, OTP, reset)"]
         AbuseDetectors["Platform abuse detectors (shadow by default)\nidentity churn, token tampering, sign-up rules\nfingerprint + JA4 + device signals"]
         Watchlist[("Watchlist (Redis, 24h TTL)\nGET /actuator/watchlist, local only")]
+        FeedbackAPI["Feedback (A4)\nPOST /v1/feedback by decisionId\ncredential stuffing (A5), 404 ratio (A6)"]
+        RedZoneAPI["Red zones (A7)\n/red-zones: list, pin, clear, history\nGET /actuator/firewall (local only)"]
+        BanService["Temporary bans (A3)\nstrikes on refusals, 2x escalation, decay"]
+        HistoryWriter["Red zone history writer\n(bounded queue, drops when full)"]
         AccountAPI["Account & Management Service\n(customer, project, policy, api-key CRUD)"]
     end
 
@@ -80,7 +88,12 @@ flowchart TD
     KeyResolver --> OverrideCheck
     OverrideCheck -->|"lookup"| OverrideCache
     OverrideCheck -.->|"DENY or ALLOW decision"| Controller
-    OverrideCheck -->|"no match"| GuardPlanner
+    OverrideCheck -->|"no match"| LoadShed
+    LoadShed -.->|"shed (ENFORCE)"| FailModeCheck
+    LoadShed -->|"not shed"| Firewall
+    Firewall -->|"read"| FirewallState
+    Firewall -.->|"banned / CRITICAL: 429"| Controller
+    Firewall --> GuardPlanner
     GuardPlanner -->|"sensitive route"| ModeResolver
     ModeResolver -->|"tenant modes"| TenantCache
     ModeResolver -->|"SHADOW or ENFORCE: add guard script"| CircuitBreaker
@@ -90,6 +103,9 @@ flowchart TD
     AlgoEngine --> TokenBucket
     AlgoEngine --> AnchoredWindow
     AlgoEngine --> QuotaScript
+    AlgoEngine -->|"optional: a failing detector script never fails the check"| FirewallScript
+    FirewallScript --> Redis
+    Redis -->|"z-scores, bans, zone levels"| FirewallState
     QuotaScript --> Redis
     TokenBucket --> Redis
     AnchoredWindow --> Redis
@@ -121,6 +137,15 @@ flowchart TD
     SecurityAPI --> Redis
     SecurityAPI --> AbuseDetectors
     AbuseDetectors -->|"counters + watch marks"| Watchlist
+    Client -->|"outcome reports (API key)"| FeedbackAPI
+    FeedbackAPI -->|"decision context (in memory, 5 min)"| FirewallState
+    FeedbackAPI --> BanService
+    Controller -.->|"refused: strike"| BanService
+    BanService --> Redis
+    BanService --> RedZoneAPI
+    RedZoneAPI --> Redis
+    RedZoneAPI -->|"level changes, operator actions"| HistoryWriter
+    HistoryWriter --> Postgres
     SecurityAPI --> Postgres
 
     DbSync -->|"pg_dump public tables (when changed)"| Postgres

@@ -2,6 +2,7 @@ erDiagram
     CUSTOMER ||--o{ PROJECT : owns
     CUSTOMER ||--o{ API_KEY : owns
     CUSTOMER ||--o{ TRAFFIC_OVERRIDE : defines
+    CUSTOMER ||--o{ RED_ZONE_EVENT : "audits (append-only)"
     PROJECT ||--o{ POLICY : has
 
     CUSTOMER {
@@ -21,13 +22,28 @@ erDiagram
         uuid id PK
         uuid customerId FK
         string type "ALLOW or DENY"
-        string dimension "IP, USER_ID or API_KEY"
+        string dimension "IP, USER_ID, API_KEY or DEVICE"
         string value "address, CIDR, user id or key prefix"
         string reason
         timestamp expiresAt "null = until revoked"
         string createdBy
         timestamp revokedAt "audit: never deleted"
         string revokedBy
+        timestamp createdAt
+        timestamp updatedAt
+    }
+
+    RED_ZONE_EVENT {
+        uuid id PK
+        uuid customerId FK
+        string dimension "IP, USER_ID or DEVICE"
+        string value
+        string levelBefore "NONE, WATCH, ELEVATED or CRITICAL"
+        string levelAfter
+        string reason "detector finding or OPERATOR_PIN / OPERATOR_CLEAR"
+        string source "DETECTOR or OPERATOR"
+        string actor "operator email (operator actions)"
+        string note
         timestamp createdAt
         timestamp updatedAt
     }
