@@ -60,7 +60,7 @@ jobs:
       - name: Compare spec
         run: |
           cp docs/openapi.yaml /tmp/committed.yaml
-          scripts/export-openapi.sh http://localhost:8081
+          bash scripts/export-openapi.sh http://localhost:8081
           if ! diff -u /tmp/committed.yaml docs/openapi.yaml; then
             echo "::error::docs/openapi.yaml is out of date. Run scripts/export-openapi.sh against a local backend and commit the result."
             exit 1
