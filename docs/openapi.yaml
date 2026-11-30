@@ -1459,6 +1459,13 @@ components:
           enum:
           - SUCCESS
           - FAILURE
+          - LOGIN_SUCCESS
+          - LOGIN_FAILED_UNKNOWN_USER
+          - LOGIN_FAILED_BAD_PASSWORD
+          - ACCOUNT_LOCKED
+          - MFA_FAILED
+          - OTP_FAILED
+          - PASSWORD_RESET_REQUESTED
         statusCode:
           type: integer
           format: int32

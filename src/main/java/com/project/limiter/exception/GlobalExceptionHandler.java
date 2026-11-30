@@ -220,6 +220,37 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(ex.getStatus()).headers(headers).body(response);
     }
 
+    /**
+     * Malformed JSON or a value that does not fit the field (e.g. an unknown outcome code): 400 naming the field and,
+     * for enums, the accepted values. Without this, Spring's exception reached the generic handler and answered 500.
+     */
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<ExceptionResponseDTO> handleUnreadableBody(org.springframework.http.converter.HttpMessageNotReadableException ex) {
+        String message = "Request body is not valid JSON or does not match the expected format";
+        List<List<String>> fieldErrors = null;
+        if (ex.getCause() instanceof com.fasterxml.jackson.databind.exc.InvalidFormatException invalid) {
+            String field = invalid.getPath().stream()
+                    .map(r -> r.getFieldName() != null ? r.getFieldName() : "[" + r.getIndex() + "]")
+                    .reduce((a, b) -> b.startsWith("[") ? a + b : a + "." + b).orElse("body");
+            String detail = "invalid value '" + invalid.getValue() + "'";
+            Class<?> target = invalid.getTargetType();
+            if (target != null && target.isEnum()) {
+                detail += "; accepted values: " + java.util.Arrays.stream(target.getEnumConstants())
+                        .map(String::valueOf).reduce((a, b) -> a + ", " + b).orElse("");
+            }
+            message = "Invalid request body";
+            fieldErrors = List.of(List.of(field, detail));
+        }
+        warnThrottled("Unreadable request body: {}", ex.getMostSpecificCause().getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ExceptionResponseDTO.builder()
+                .status(HttpStatus.BAD_REQUEST.value())
+                .error("Bad Request")
+                .message(message)
+                .fieldErrors(fieldErrors)
+                .timestamp(LocalDateTime.now())
+                .build());
+    }
+
     @ExceptionHandler(LimitReachedException.class)
     public ResponseEntity<ExceptionResponseDTO> handleLimitReachedException(LimitReachedException ex) {
         warnThrottled("Account limit reached: {}", ex.getMessage());

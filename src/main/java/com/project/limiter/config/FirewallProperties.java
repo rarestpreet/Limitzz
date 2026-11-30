@@ -66,6 +66,17 @@ public class FirewallProperties {
         private int minAttempts = 10;
         private int minDistinctUsers = 8;
         private double minFailureRatio = 0.6;
+        /** Share of attempts with LOGIN_FAILED_UNKNOWN_USER that marks a combo-list attack (with minAttempts). */
+        private double minUnknownUserRatio = 0.5;
+        /** MFA_FAILED / OTP_FAILED per IP or device in the window before it counts as code guessing. */
+        private int maxSecondFactorFailures = 5;
+        /** ACCOUNT_LOCKED reports per IP or device in the window: locking several accounts is an attack. */
+        private int minLockouts = 2;
+        /** PASSWORD_RESET_REQUESTED per IP or device, for at least minDistinctUsers accounts. */
+        private int minResetRequests = 10;
+        /** Failed logins on one account in the window, from at least targetedAccountMinIps addresses. */
+        private int targetedAccountFailures = 10;
+        private int targetedAccountMinIps = 3;
     }
 
     /** Per caller and route: sequential IDs and distinct paths (from the check's path), 404 ratio (from feedback). */

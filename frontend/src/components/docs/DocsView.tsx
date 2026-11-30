@@ -621,8 +621,25 @@ Retry-After: 1
               rows={[
                 [<C>X-API-Key</C>, 'header', 'Required. The same key you use for /v1/check.'],
                 [<C>decisionId</C>, 'string', 'Required. The decisionId of the check, within 5 minutes; each decision once.'],
-                [<C>outcome</C>, 'string', <><C>SUCCESS</C> or <C>FAILURE</C>. For logins, one-time codes and password resets: did the credentials work?</>],
+                [<C>outcome</C>, 'string', <>One of the outcome codes below (<C>SUCCESS</C> / <C>FAILURE</C> for anything generic). Unknown codes are refused with 400.</>],
                 [<C>statusCode</C>, 'number', <>The HTTP status your app returned (100-599). <C>404</C> counts toward the enumeration signal.</>],
+              ]}
+            />
+            <h3 className="field-label !text-[#f2efe9] mt-2">Outcome codes for sign-in</h3>
+            <p className="text-sm">
+              The more precise the code, the earlier an attack is told apart from a forgetful user. Sending any of these
+              counts the request as a sign-in attempt, even if its route is not recognised as a login route.
+            </p>
+            <Table
+              head={['Code', 'Send when', 'What it helps catch']}
+              rows={[
+                [<C>LOGIN_SUCCESS</C>, 'The credentials were correct.', 'An attacker finally getting in after many failures.'],
+                [<C>LOGIN_FAILED_UNKNOWN_USER</C>, 'No account has that username or email.', 'Stolen password lists: most of their accounts do not exist on your site.'],
+                [<C>LOGIN_FAILED_BAD_PASSWORD</C>, 'The account exists; the password was wrong.', 'One account attacked from many addresses (it is watched, never throttled).'],
+                [<C>ACCOUNT_LOCKED</C>, 'Your own lockout was triggered.', 'One address locking several accounts.'],
+                [<C>MFA_FAILED</C>, 'A second factor (authenticator, security key, push) was wrong.', 'Guessing second factors.'],
+                [<C>OTP_FAILED</C>, 'A one-time code (SMS, email) was wrong or expired.', 'Guessing one-time codes.'],
+                [<C>PASSWORD_RESET_REQUESTED</C>, 'A reset message was sent.', 'Mass reset requests across many accounts.'],
               ]}
             />
             <p className="text-sm">Send <C>outcome</C>, <C>statusCode</C>, or both. The answer is always <C>202</C>:</p>
@@ -635,12 +652,14 @@ Retry-After: 1
               code={`const check = await limitzz.check({ endpoint: '/login', clientIp, userId: username });
 if (!check.allowed) return res.status(429).set('Retry-After', check.retryAfter).end();
 
-const ok = await verifyPassword(username, password);
+const userExists = await accounts.exists(username);
+const ok = userExists && (await verifyPassword(username, password));
 // Fire and forget: never make the login wait for the report
 fetch('${API_BASE}/v1/feedback', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', 'X-API-Key': process.env.LIMITZZ_API_KEY },
-  body: JSON.stringify({ decisionId: check.decisionId, outcome: ok ? 'SUCCESS' : 'FAILURE' }),
+  body: JSON.stringify({ decisionId: check.decisionId,
+    outcome: ok ? 'LOGIN_SUCCESS' : userExists ? 'LOGIN_FAILED_BAD_PASSWORD' : 'LOGIN_FAILED_UNKNOWN_USER' }),
 }).catch(() => {});`}
             />
             <CodeBlock

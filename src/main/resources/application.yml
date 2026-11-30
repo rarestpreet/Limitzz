@@ -160,6 +160,12 @@ limitzz:
       min-attempts: ${LIMITZZ_STUFFING_MIN_ATTEMPTS:10}
       min-distinct-users: ${LIMITZZ_STUFFING_MIN_DISTINCT_USERS:8}
       min-failure-ratio: ${LIMITZZ_STUFFING_MIN_FAILURE_RATIO:0.6}
+      min-unknown-user-ratio: 0.5
+      max-second-factor-failures: ${LIMITZZ_STUFFING_MAX_SECOND_FACTOR_FAILURES:5}
+      min-lockouts: 2
+      min-reset-requests: 10
+      targeted-account-failures: ${LIMITZZ_TARGETED_ACCOUNT_FAILURES:10}
+      targeted-account-min-ips: 3
     enumeration:
       window: 5m
       sequential-run: ${LIMITZZ_ENUM_SEQUENTIAL_RUN:20}

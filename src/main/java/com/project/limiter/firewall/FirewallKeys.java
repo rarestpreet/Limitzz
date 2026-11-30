@@ -52,6 +52,15 @@ public final class FirewallKeys {
         return "fw:csu:" + customerId + ":" + subject.id();
     }
 
+    /** Authentication outcomes per targeted account (hashed user id). */
+    public static String accountCounters(UUID customerId, String userHash) {
+        return "fw:acct:" + customerId + ":" + userHash;
+    }
+
+    public static String accountIps(UUID customerId, String userHash) {
+        return "fw:accti:" + customerId + ":" + userHash;
+    }
+
     public static String enumerationState(UUID customerId, UUID policyId, Subject subject) {
         return "fw:en:" + customerId + ":" + policyId + ":" + subject.id();
     }
