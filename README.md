@@ -8,8 +8,8 @@
 </h1>
 
 <p align="center">
-  <strong>API protection &amp; rate limiting as a service.</strong><br />
-  A distributed, high-concurrency decision gateway that sits between your clients and your APIs and turns away abuse.
+  <strong>Adaptive API protection as a service.</strong><br />
+  Rate limiting, credential-stuffing and enumeration defense, bans and red zones, behind one decision endpoint: <code>POST /v1/check</code>.
 </p>
 
 <p align="center">
@@ -23,74 +23,90 @@
 
 ---
 
+
 ## 📖 Overview
 
-**Limitzz** is a multi-tenant cloud-native service that offloads rate limiting and traffic shaping from individual applications into a high-performance control plane. 
+**Limitzz** is a multi-tenant service that decides, for every request your API receives, whether to let it through. It started as a centralised rate limiter and grew into an adaptive API protection layer: the same call that enforces a limit also learns what normal traffic looks like, spots credential stuffing and endpoint scanning, bans or throttles abusive callers, and sheds load when the platform itself is under pressure.
 
-Instead of hand-rolling custom rate-limiting libraries in every microservice—which often causes race conditions, cache synchronization drift, and inconsistent policy enforcement—services query Limitzz via a single runtime endpoint: `POST /v1/check`.
+Your servers, API gateways and reverse proxies keep full control over what to do with a decision (return `429 Too Many Requests`, queue the work, degrade gracefully). Limitzz provides the fast, atomic and consistent evaluation across all of your instances.
+
+> **Why it exists.** Rate limiting is a small, well-understood service, and many servers still do not have it. A login or search endpoint with no limits gets probed for credentials and exposed config files within hours. Limitzz is a learning project built to make that protection a single API call, and to learn how such a system behaves under real traffic.
 
 ### Core Philosophy: *Centralize the decision, not the enforcement.*
-Your client applications, API gateways, and reverse proxies retain full control over handling decisions (dropping HTTP requests, returning `429 Too Many Requests`, deferring to a background queue, or applying graceful degradation). Limitzz provides the fast, atomic, and mathematically correct evaluation across all distributed nodes.
+Limitzz answers one question thousands of times a second: *should this request be allowed?* The answer comes with a `decisionId` and reason codes so every refusal can be explained, and nothing new is enforced until it has been measured in **shadow mode** first.
+
+---
+
+## ✨ Features
+
+| Area | What it does |
+| :--- | :--- |
+| **Rate limiting** | Token bucket and anchored window algorithms as atomic Redis Lua scripts (one round trip, Redis server time, no distributed locks). Per policy key strategy: IP, user ID, endpoint or a composite. |
+| **Credential-stuffing detection** | Counts attempts, distinct usernames and failure ratio per IP and device on login, OTP and password-reset routes, using the outcomes your app reports to `/v1/feedback` (unknown user vs wrong password, lockouts, MFA and OTP failures). |
+| **Enumeration and scanning detection** | Sequential ID walks, many distinct paths, and a high share of 404s from one caller. |
+| **Sensitive route guard** | Login, OTP, sign-up, password reset, search and checkout routes are recognised and get a stricter per-caller limit automatically. |
+| **Adaptive throttling** | Learned traffic baselines (EWMA, z-score) for platform, tenant, route and API key; limits tighten automatically while a route is anomalous. |
+| **Temporary bans and red zones** | Callers that keep sending refused requests are banned with escalating durations. Per-IP, user or device red zones (watch, throttle, block) with operator pin and clear, and an audit history. |
+| **Load shedding** | Under platform overload, guests are shed first, then anomalous tenants, then everyone; shed checks answer from the policy's fail mode. |
+| **Overrides** | Allow and block lists for an IP or CIDR range, a user, an API key or a device, with expiry and audit. A block always wins. |
+| **Identity and fingerprinting** | Signed guest tokens, per-tenant HMAC request fingerprint (header names and order, UA family, `Accept-*`, protocol), IP bucketing, optional JA3/JA4 from a trusted proxy, and an optional consent-gated browser device hash. |
+| **Free-tier and sign-up abuse rules** | Sign-up velocity per IP range and device, disposable and undeliverable email domains, and email alias detection. |
+| **Fail modes and resilience** | Per policy `FAIL_OPEN` or `FAIL_CLOSED` when Redis is down, a Redis circuit breaker, in-memory policy and key caches, cloud-or-local database fail-over with sync. |
+| **Explainable decisions** | Every answer carries a `decisionId`, reason codes and RFC 6585 headers. |
+| **Rollout safety** | Every detector runs in `off`, `shadow` or `enforce` mode, set per policy, per account or globally. All detectors default to `shadow`. |
+| **SDKs** | Node.js (`@limitzz/client`, `@limitzz/express`, browser `@limitzz/device-signals`) and Java (`limitzz-client`, Spring Boot starter). Not yet published to npm or Maven. |
+| **Developer Console** | Policy Studio, Key Studio (scopes, IP allowlists, expiry), overrides, red zones, protection settings and generated integration snippets. |
+| **Operations** | Blue-green deploys with automatic health verification and rollback, Nginx edge defense against scanners, k6 load tests, an OpenAPI spec that CI keeps in sync. |
+
+Planned, not built yet: risk scoring and challenges (proof of work or CAPTCHA), a per-tenant rule engine, an async decision log with analytics and alerts, an entity graph linking IP, device and user, edge-signal forwarding through the SDK, and LLM-aware protection. See [Roadmap](#-roadmap--future-improvements).
 
 ---
 
 ## ⚙️ How It Works
 
-Limitzz operates across two planes: the **Management / Configuration Plane** and the **Runtime Decision Engine**.
+Limitzz has two planes: a **management plane** (accounts, projects, policies, keys, overrides) and the **runtime decision engine**.
 
 ```
   +-------------------------------------------------------------------------+
   |                        1. MANAGEMENT PLANE                              |
-  |  Customer Sign Up -> Create Project -> Configure Policy -> Issue API Key|
+  |  Sign up -> Create project -> Configure policy -> Issue API key         |
+  |  (Console, or SDK with a MANAGE key: policies from code)                |
   +-------------------------------------------------------------------------+
                                       │
                                       ▼
   +-------------------------------------------------------------------------+
   |                     2. RUNTIME DECISION ENGINE                          |
   |                                                                         |
-  |  Client Request ──> POST /v1/check (with 'X-API-Key' + Context)         |
+  |  Customer server (SDK) ──> POST /v1/check (X-API-Key + request context) |
   |                           │                                             |
-  |                           ├─► 1. Authenticate API Key (SHA-256 match)   |
-  |                           ├─► 2. Resolve Policy (Project + Endpoint)    |
-  |                           ├─► 3. Key Extraction (IP / User / Composite) |
-  |                           ├─► 4. Health Check (ServiceHealthRegistry)   |
-  |                           ├─► 5. Atomic Redis Lua Script Execution      |
-  |                           │      (Token Bucket / Anchored Window)       |
-  |                           ├─► 6. Fallback (FAIL_OPEN vs FAIL_CLOSED)    |
+  |                           ├─► 1. Authenticate API key (SHA-256 match)   |
+  |                           ├─► 2. Resolve policy (create from template)  |
+  |                           ├─► 3. Build the limiter key (IP/user/device) |
+  |                           ├─► 4. Overrides: block or allow lists        |
+  |                           ├─► 5. Load shedding and adaptive protection  |
+  |                           │      (bans, red zones, anomalies)           |
+  |                           ├─► 6. Redis circuit breaker + fail mode      |
+  |                           ├─► 7. One Redis Lua round trip: quota +      |
+  |                           │      algorithm + guard + detectors          |
   |                           ▼                                             |
-  |                    HTTP 200 (ALLOW) or HTTP 429 (DENY)                  |
-  |             + RFC 6585 Headers (Remaining, Reset, Retry-After)          |
+  |              ALLOW or DENY + decisionId + reason codes                  |
+  |                           │                                             |
+  |  Customer server ──> POST /v1/feedback (login outcome, status code)     |
+  |                           └─► feeds credential-stuffing / enumeration   |
   +-------------------------------------------------------------------------+
 ```
 
 ### Detailed Execution Flow (`POST /v1/check`)
 
-1. **Authentication & Identity Verification**:
-   - The caller sends an API key in the `X-API-Key` header (`limitzz_<prefix>_<secret>`).
-   - The engine extracts the key prefix, computes its SHA-256 hash, and verifies against PostgreSQL. Active status and lifetime usage counters are checked and incremented.
-2. **Policy Resolution**:
-   - Based on the authenticated customer and requested endpoint URI (with optional `projectId` disambiguation), Limitzz retrieves the active rate limit policy.
-3. **Contextual Key Extraction (`KeyStrategy`)**:
-   - The configured `KeyStrategy` dynamically extracts the target limiter key strictly from the request body (`RateLimitCheckRequest`):
-     - `IP`: Clamps by client IPv4/IPv6 address (`clientIp` from request body).
-     - `USER_ID`: Clamps by authenticated user identifier (`userId` from request body; constant per user across IP and device churn).
-     - `ENDPOINT`: Generic rate limit applied to an API endpoint path (`endpoint` from request body) across all callers irrespective of device or user identity.
-     - `CUSTOM` (Composite): Combines multiple request-body attributes (array of `[USER_ID, IP, ENDPOINT]`) into a compound Redis key (e.g., `user:usr_123:ip:10.0.0.1` or `user:usr_123:endpoint:/checkout`) for multi-tier throttling.
-   - *Design Decision*: Sourcing keys strictly from the request body eliminates brittle arbitrary header parsing and ensures predictable rate-limit clustering.
-4. **Circuit Breaker & Health Inspection**:
-   - The `ServiceHealthRegistry` continuously monitors Redis availability. If Redis is down, the request immediately branches into the policy's configured `FailMode`:
-     - `FAIL_OPEN`: Returns degraded `ALLOW` with `X-RateLimit-Degraded: true` to prevent blocking critical user traffic.
-     - `FAIL_CLOSED`: Returns `DENY` to protect sensitive downstream resources (e.g., payment gateways, SMS OTP providers).
-5. **Atomic Lua Algorithm Evaluation**:
-   - If Redis is healthy, Limitzz executes an embedded Lua script on the Redis cluster.
-   - **Zero Clock-Skew**: Uses Redis server time (`redis.call('TIME')`) rather than application container clocks.
-   - **Atomicity**: Token extraction, replenishment math, state writeback, and TTL setting occur in a single Redis round trip without distributed locks.
-6. **RFC 6585 Standardized Decision**:
-   - Returns status `200 OK` (if allowed) or `429 Too Many Requests` (if denied) along with standard rate limit response headers:
-     - `X-RateLimit-Limit`: Maximum allowance capacity.
-     - `X-RateLimit-Remaining`: Tokens or count remaining in current window.
-     - `X-RateLimit-Reset`: Seconds until tokens refill or window resets.
-     - `Retry-After`: Recommended backoff seconds for throttled clients.
+1. **Authentication and caller checks**: the API key (`limitzz_<prefix>_<secret>`) is matched by prefix and SHA-256 hash, then checked for status, expiry and the key's IP allowlist, which is matched against the *calling server's* address and never against a body value.
+2. **Policy resolution**: the policy for the project and endpoint is read from an in-memory cache. With `createIfNotExist` and a `MANAGE` key, a missing policy is created from a template (capped, rate limited, off by default).
+3. **Key extraction (`KeyStrategy`)**: the limiter key comes strictly from the request body: `IP`, `USER_ID`, `ENDPOINT`, or a `CUSTOM` composite such as `user:usr_123:ip:10.0.0.1`.
+4. **Overrides**: an operator block returns `429 OVERRIDE_DENY`; an allow skips limits and detectors (plan quotas still count).
+5. **Load shedding and adaptive protection**: known bans and CRITICAL red zones are refused from an in-process cache without touching Redis. Anomalous routes and ELEVATED zones get tighter limits. Any failure here degrades to plain rate limiting.
+6. **Circuit breaker and fail mode**: if Redis is unavailable, the policy's `FailMode` answers: `FAIL_OPEN` allows with a degraded marker (a per-instance approximate counter), `FAIL_CLOSED` denies.
+7. **One Redis round trip**: a Lua call group runs the API key quota, the policy's algorithm, the sensitive-route guard and the detector scripts together, using Redis server time.
+8. **Decision**: `200` or `429` with `X-RateLimit-*`, `Retry-After`, a `decisionId` and reason codes.
+9. **Feedback**: the app reports the outcome by `decisionId`; detectors use it to catch credential stuffing and enumeration.
 
 ---
 
@@ -100,69 +116,45 @@ Limitzz operates across two planes: the **Management / Configuration Plane** and
 
 ```mermaid
 flowchart TD
-    Client[Client App / Microservice / API Gateway]
+    EndUser["End user browser<br/>device-signals hash (consent-gated)"]
+    SDK["Customer server + Limitzz SDK<br/>Express / Spring Boot"]
+    Console["Developer Console<br/>React 19"]
 
-    subgraph API_Layer["API Layer & Ingress"]
-        Gateway[API Gateway / Load Balancer]
-        AuthSecurity["Spring Security 6 Filter Chain\n(BCrypt, Redis Sessions, API Key Filter)"]
+    subgraph Edge["Ingress"]
+        Nginx["Nginx<br/>blue-green upstreams, scanner paths dropped (444)"]
+        Filters["Security filters<br/>auth flood limiter, API key and scope checks,<br/>decision trace"]
     end
 
-    subgraph Core_Engine["Limitzz Decision Core"]
-        DecisionCtrl["Decision Controller\nPOST /v1/check"]
-        PolicyResolver["Policy Resolver\n(Tenant-scoped lookup)"]
-        KeyResolver["Key Resolver Engine\n(Polymorphic KeyStrategy)"]
-        HealthRegistry{"ServiceHealthRegistry\n(Redis State Monitor)"}
-        LuaEngine["Algorithm Engine"]
-        TokenBucket["Token Bucket Algorithm\n(token_bucket.lua)"]
-        AnchoredWindow["Anchored Window Algorithm\n(anchored_window.lua)"]
-        FailModeBranch{"FailMode Handler\n(Redis Unavailable)"}
-        DegradedAllow["Degraded ALLOW\n(FAIL_OPEN)"]
-        SafeDeny["Strict REJECT\n(FAIL_CLOSED)"]
+    subgraph Engine["Decision engine: POST /v1/check"]
+        Resolve["Policy resolver<br/>(optional create from template)"]
+        Overrides["Overrides<br/>allow / block lists"]
+        Shed["Load shedding"]
+        Adaptive["Adaptive protection<br/>bans, red zones, anomalies"]
+        Breaker{"Redis circuit breaker<br/>+ fail mode"}
+        Lua["Redis Lua round trip<br/>quota + token bucket / anchored window<br/>+ sensitive route guard + detectors"]
     end
 
-    subgraph Health_Layer["Health & Monitoring"]
-        Scheduler["Background Scheduler\n(Periodic Redis / DB Ping)"]
-        Actuator["Spring Actuator\n/actuator/health"]
-    end
+    Feedback["POST /v1/feedback<br/>credential stuffing, enumeration"]
+    Mgmt["Management APIs<br/>accounts, projects, policies, keys, overrides, red zones"]
+    Postgres[("PostgreSQL<br/>accounts, projects, policies, keys,<br/>overrides, red zone history")]
+    Redis[("Redis<br/>buckets, baselines, bans, zones,<br/>quotas, sessions")]
 
-    subgraph Storage_Layer["Storage & State Persistence"]
-        Postgres[("PostgreSQL 16\nCustomers, Projects,\nPolicies, Hashed API Keys")]
-        Redis[("Redis 7 (In-Memory)\nBucket States (TTL-backed),\nSession Tokens, Auth OTPs")]
-    end
-
-    subgraph Management_Layer["Management & Console"]
-        MgmtControllers["Account, Project, Policy & Key APIs"]
-        Frontend["Developer Console\n(React 19 + TypeScript + Vite)"]
-    end
-
-    Client -->|"POST /v1/check\n(X-API-Key + Body Context)"| Gateway
-    Gateway --> AuthSecurity
-    AuthSecurity --> DecisionCtrl
-
-    DecisionCtrl --> PolicyResolver
-    PolicyResolver --> Postgres
-    PolicyResolver --> KeyResolver
-    KeyResolver --> HealthRegistry
-
-    HealthRegistry -->|"Redis UP"| LuaEngine
-    LuaEngine --> TokenBucket
-    LuaEngine --> AnchoredWindow
-    TokenBucket --> Redis
-    AnchoredWindow --> Redis
-    Redis -->|"Decision (Allowed, Remaining, Cooldown)"| DecisionCtrl
-
-    HealthRegistry -->|"Redis DOWN"| FailModeBranch
-    FailModeBranch -->|"FAIL_OPEN"| DegradedAllow --> DecisionCtrl
-    FailModeBranch -->|"FAIL_CLOSED"| SafeDeny --> DecisionCtrl
-
-    Scheduler -.->|"Active Ping"| Redis
-    Scheduler -.->|"Update Status"| HealthRegistry
-
-    Frontend --> MgmtControllers
-    MgmtControllers --> Postgres
-    MgmtControllers --> Redis
-    DecisionCtrl -->|"RFC 6585 Headers + Payload"| Client
+    EndUser --> SDK
+    SDK -->|"/v1/check"| Nginx
+    SDK -->|"/v1/feedback"| Nginx
+    Console --> Nginx
+    Nginx --> Filters
+    Filters --> Resolve --> Overrides --> Shed --> Adaptive --> Breaker
+    Breaker -->|"Redis up"| Lua --> Redis
+    Breaker -.->|"Redis down: FAIL_OPEN / FAIL_CLOSED"| SDK
+    Lua -->|"ALLOW / DENY + decisionId + reasons"| SDK
+    Filters --> Feedback --> Adaptive
+    Filters --> Mgmt --> Postgres
+    Resolve -.->|"cache miss"| Postgres
+    Adaptive --> Redis
 ```
+
+More detail lives in [docs/architecture-diagram-v2.mermaid](docs/architecture-diagram-v2.mermaid) (full system), [docs/er-diagram.mermaid](docs/er-diagram.mermaid) (PostgreSQL schema and Redis runtime state) and [docs/cicd-pipeline.mermaid](docs/cicd-pipeline.mermaid) (blue-green release and rollback).
 
 ### Supported Rate Limiting Algorithms
 
@@ -185,6 +177,8 @@ flowchart TD
   - `spring-boot-starter-validation`: Jakarta bean validation for incoming payloads and polymorphic configs.
   - `spring-boot-starter-actuator`: Operational metrics, dependency health diagnostics, and liveness/readiness probes.
   - `spring-boot-starter-mail`: Asynchronous dispatch of one-time password (OTP) verification emails.
+  - `springdoc-openapi`: Generates the OpenAPI spec; `docs/openapi.yaml` is committed and CI fails when it drifts.
+  - `Flyway`: Versioned schema migrations (`src/main/resources/db/migration`).
 - **Library Utilities**:
   - `Lombok`: Eliminates boilerplate accessors, builders, and loggers.
   - `jBCrypt`: Secure password hashing for account credentials.
@@ -193,7 +187,7 @@ flowchart TD
 ### In-Memory & Storage
 - **[PostgreSQL 16](https://www.postgresql.org/)**: Source of truth for tenant accounts, projects, rate limit policies, and SHA-256 hashed API keys.
 - **[Redis 7 (Alpine)](https://redis.io/)**: Low-latency atomic bucket storage, key TTL expiration, session token store (`session:<token> -> customerId`), and temporary OTP verification codes.
-- **Lua Scripting**: Embedded server-side scripts executed via `EVAL` in Redis for atomic test-and-decrement bucket mechanics.
+- **Lua Scripting**: Server-side scripts preloaded at startup (token bucket, anchored window, API key quota, traffic baselines and firewall state, credential-stuffing and enumeration counters, ban escalation, red zones), so a check is one Redis round trip.
 
 ### Frontend Developer Console
 - **Framework**: [React 19](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/)
@@ -201,7 +195,14 @@ flowchart TD
 - **Styling**: Tailwind CSS & Modern Glassmorphic CSS Design System.
 - **Icons**: [Lucide React](https://lucide.dev/).
 
+### SDKs
+- **Node.js / TypeScript**: `@limitzz/client`, `@limitzz/express` (middleware), `@limitzz/device-signals` (browser). Types are generated from the OpenAPI spec.
+- **Java 21**: `limitzz-client` (plain `java.net.http` + Jackson) and `limitzz-spring-boot-starter` (interceptor, properties-based configuration).
+- Contract shared by both: a check is never retried, availability problems answer from the fail mode instead of throwing, outcomes are reported through a bounded background queue. The SDKs live in a separate folder and are not published yet.
+
 ### DevOps & Infrastructure
+- **Reverse proxy**: Nginx with blue-green upstreams; unknown hosts and scanner paths (`.env`, `.php`, `.git`) are dropped with `444`.
+- **CI/CD**: GitHub Actions builds the image, deploys to EC2 with blue-green slots, verifies `/actuator/health` and rolls back automatically.
 - **Containerization**: [Docker](https://www.docker.com/) & Multi-stage `Dockerfile`.
 - **Orchestration**: [Docker Compose](https://docs.docker.com/compose/) defining isolated network services (`limitzz-network`, health checks, startup dependencies).
 
@@ -209,7 +210,7 @@ flowchart TD
 
 ## 🚦 k6 Performance, Load & Concurrency Testing
 
-Limitzz includes a production-grade suite of [Grafana k6](https://k6.io/) scripts specifically designed to validate high-throughput performance and concurrency correctness.
+Limitzz is load tested with [Grafana k6](https://k6.io/) scripts that validate high-throughput performance and concurrency correctness. The `k6/` folder is kept locally and is not part of this repository, so the file links below are descriptive. Results are from a local, single-node run, not a production benchmark.
 
 ### Key Performance Targets & Test Suites
 
@@ -342,23 +343,33 @@ The developer console will be accessible at `http://localhost:5173`.
 
 | Module | Method | Endpoint | Description | Auth Required |
 | :--- | :--- | :--- | :--- | :--- |
-| **Auth** | `POST` | `/auth/register` | Register customer account | Public |
+| **Auth** | `POST` | `/auth/register` | Register customer account (sign-up abuse rules apply) | Public |
 | **Auth** | `POST` | `/auth/login` | Authenticate customer & generate session token | Public |
 | **Auth** | `POST` | `/auth/password-otp-generate` | Asynchronously send 6-digit password reset OTP | Public |
 | **Auth** | `POST` | `/auth/password-reset` | Validate OTP and set new password | Public |
 | **Auth** | `POST` | `/auth/logout` | Invalidate current session in Redis | Bearer Token |
 | **Customer** | `GET` | `/customers/me` | Fetch authenticated customer profile | Bearer Token |
-| **Projects** | `POST` | `/projects` | Create a new isolated project | Bearer Token |
-| **Projects** | `GET` | `/projects` | List projects with policy statistics | Bearer Token |
-| **Policies** | `POST` | `/projects/{projectId}/policies` | Attach rate limit policy to project | Bearer Token |
-| **Policies** | `GET` | `/projects/{projectId}/policies` | List all policies under a project | Bearer Token |
-| **Policies** | `PUT` | `/policies/{policyId}` | Full update of existing policy configuration | Bearer Token |
-| **Policies** | `PATCH` | `/policies/{policyId}/status` | Toggle policy status (`ACTIVE` / `INACTIVE`) | Bearer Token |
-| **Policies** | `DELETE` | `/policies/{policyId}` | Soft-delete policy | Bearer Token |
-| **API Keys** | `POST` | `/api-keys` | Generate new hashed API key for runtime use | Bearer Token |
-| **API Keys** | `GET` | `/api-keys` | List active & revoked API keys | Bearer Token |
-| **Decision** | `POST` | `/v1/check` | **Evaluate rate limit for an incoming request** | `X-API-Key` |
+| **Customer** | `GET` / `PUT` | `/customers/me/protection` | Read or change account protection settings (detector modes, device signals, auto-created policies) | Bearer Token |
+| **Plan** | `GET` | `/limits` | Plan limits (projects, policies, quotas) | Public |
+| **Projects** | `POST` | `/projects` | Create a new isolated project | Bearer Token or `MANAGE` key |
+| **Projects** | `PUT` | `/projects/by-name/{name}` | Idempotent find-or-create by name (used by SDKs) | Bearer Token or `MANAGE` key |
+| **Projects** | `GET` | `/projects` | List projects with policy statistics | Bearer Token or `MANAGE` key |
+| **Policies** | `POST` | `/projects/{projectId}/policies` | Attach a policy to a project | Bearer Token or `MANAGE` key |
+| **Policies** | `GET` | `/projects/{projectId}/policies` | List all policies under a project | Bearer Token or `MANAGE` key |
+| **Policies** | `PUT` | `/policies/{policyId}` | Full update of a policy (algorithm, key strategy, fail mode, protection) | Bearer Token or `MANAGE` key |
+| **Policies** | `PATCH` | `/policies/{policyId}/status` | Toggle policy status (`ACTIVE` / `INACTIVE`) | Bearer Token or `MANAGE` key |
+| **Policies** | `DELETE` | `/policies/{policyId}` | Soft-delete policy (keys cannot delete) | Bearer Token |
+| **API Keys** | `POST` / `GET` | `/api-keys` | Create (scopes `CHECK`, `MANAGE`, IP allowlist, expiry) and list keys | Bearer Token |
+| **API Keys** | `PUT` / `PATCH` / `DELETE` | `/api-keys/{id}` | Edit, change status, delete | Bearer Token |
+| **Overrides** | `POST` / `GET` / `DELETE` | `/overrides` | Allow or block an IP / CIDR, user, API key or device, with expiry | Bearer Token |
+| **Red zones** | `GET` / `PUT` / `DELETE` | `/red-zones` | List active zones, pin or clear one (operator action) | Bearer Token |
+| **Red zones** | `GET` | `/red-zones/history` | Audit history of level changes | Bearer Token |
+| **Decision** | `POST` | `/v1/check` | **Decide whether a request is allowed** (rate limit, detectors, bans, zones) | `X-API-Key` |
+| **Decision** | `POST` | `/v1/feedback` | Report the outcome of a decision (login success or failure, status code) | `X-API-Key` |
+| **Trial** | `POST` | `/v1/trial/check` | Try a policy from the console (limit only, no detectors); guests get a demo quota | Guest or Bearer Token |
 | **Health** | `GET` | `/actuator/health` | Comprehensive dependency health status | Public |
+
+The full contract is in [docs/openapi.yaml](docs/openapi.yaml), generated from the running server.
 
 > 💡 **For a comprehensive library of ready-to-run curl commands**, refer to [docs/api-curl-requests.md](docs/api-curl-requests.md).
 
@@ -414,19 +425,13 @@ Content-Type: application/json
 
 ## 💻 Developer Console & Dynamic Integration Snippets
 
-The built-in Developer Console (`http://localhost:5173`) provides control plane management for tenant accounts, projects, rate-limiting policies, and API keys:
+The Developer Console (`http://localhost:5173`) is the control plane for tenant accounts, projects, policies, keys and traffic controls:
 
-1. **Policy Studio & Live Config Editing**:
-   - Create and edit policies dynamically using the `EditPolicyModal`.
-   - Update algorithm parameters (`capacity`, `refillRate`, `limit`, `windowMs`) and failure semantics (`FAIL_OPEN` vs `FAIL_CLOSED`) with zero downtime.
-   - **Key Strategy Selector**: Choose between `IP`, `USER_ID`, `ENDPOINT`, or `CUSTOM` (Composite). Includes interactive hover overviews describing key behaviors and a live compound key formula preview (`Formula: user:{userId}:ip:{clientIp}`).
-
-2. **Row-Level Dynamic Integration Snippets (`<Code2 />`)**:
-   - Each policy row features a **View Integration Code** action button opening the pre-configured integration modal (`PolicyCodeSnippetModal`).
-   - Generates production-ready snippets for **JavaScript (Node.js)**, **Java (`HttpClient`)**, **Python (`requests`)**, and **cURL**.
-   - **Context-Aware Payload Generation**: Dynamically structures request body attributes to match the policy's specific `keyStrategy` (`endpoint`, `userId`, `clientIp`).
-   - **Pre-Execution Guard Pattern**: Wraps protected business logic (e.g. `executeProtectedOrderService()`), verifying `POST /v1/check` and handling HTTP `429 Too Many Requests` with RFC 6585 `Retry-After` backoff.
-   - **Interactive Key Injection**: Active tenant API keys are fetched automatically for seamless one-click copying.
+1. **Policy Studio**: create and edit policies live (algorithm parameters, `FAIL_OPEN` / `FAIL_CLOSED`, key strategy with a live compound key preview), set the sensitive-route category and per-signal modes (`off`, `shadow`, `enforce`), and see which policies were auto-created from code.
+2. **Traffic controls**: manage allow and block **overrides**, watch **red zones** (pin or clear one, read the history), and set account-level detector modes, the device-signals switch and the "create missing policies from checks" default template.
+3. **Key Studio**: create keys with `CHECK` or `MANAGE` scope, an IP allowlist (matched against your calling server), and an expiry; the secret is shown once.
+4. **Integration snippets** (`<Code2 />` on each policy row): ready-to-run code for JavaScript, Java, Python and cURL that matches the policy's key strategy, wraps your protected logic in a `POST /v1/check` guard and handles `429` with `Retry-After`. The docs page also covers reporting outcomes, creating policies from code and device signals.
+5. **Test bench**: try a policy or the demo policies from the landing page without an API key.
 
 ---
 
@@ -434,50 +439,55 @@ The built-in Developer Console (`http://localhost:5173`) provides control plane 
 
 ```
 Limitzz/
+├── .github/workflows/                 # deploy-cloud.yml (blue-green release + rollback), openapi-drift.yml
 ├── .env.example                       # Sample environment configuration
-├── docker-compose.yml                 # Multi-container orchestration (DB, Redis, Backend, Persistent Volumes)
-├── Dockerfile                         # Production-grade multi-stage backend Docker build
-├── pom.xml                            # Maven dependencies & build configuration
-├── docs/                              # Architecture documentation & curl collections
-│   ├── api-curl-requests.md           # Ready-to-run curl commands for every endpoint
-│   ├── architecture-diagram-v2.mermaid# System architecture diagram
-│   ├── er-diagram.mermaid             # Entity-relationship schema diagram
-│   └── features-and-improvements.md   # Feature tracking & planned enhancements
+├── docker-compose.yml                 # Local stack (PostgreSQL, Redis, backend)
+├── docker-compose.prod.yml            # EC2 blue-green stack
+├── docker-compose.sync.yml            # Database mirror sidecar
+├── Dockerfile                         # Multi-stage backend build
+├── nginx/                             # Blue-green upstream and edge defense config
+├── scripts/                           # deploy, rollback, health checks, db-sync, OpenAPI export
+├── docs/
+│   ├── architecture-diagram-v2.mermaid# Full system architecture
+│   ├── er-diagram.mermaid             # PostgreSQL schema and Redis runtime state
+│   ├── cicd-pipeline.mermaid          # Blue-green release and rollback
+│   ├── openapi.yaml                   # Generated API contract
+│   └── assets/                        # Banner and logo
 ├── frontend/                          # Developer Console (React 19 + TypeScript + Vite)
-│   ├── src/
-│   │   ├── components/                # UI components (Auth, Keys, Policies, Projects)
-│   │   │   └── policies/              # PolicyBuilderModal, EditPolicyModal, KeyStrategySelector, PolicyCodeSnippetModal
-│   │   ├── utils/                     # codeSnippetGenerator.ts, keyStrategy.ts
-│   │   ├── api/                       # API clients & backend bindings
-│   │   └── App.tsx                    # Main console application
-│   ├── package.json
-│   └── vite.config.ts
-├── src/                               # Spring Boot Backend Source
-│   ├── main/
-│   │   ├── java/com/project/limiter/
-│   │   │   ├── algorithm/             # TokenBucket & AnchoredWindow algorithm managers
-│   │   │   ├── config/                # Redis, Security, CORS, and Jackson configs
-│   │   │   ├── controller/            # REST controllers (Decision Gateway, Auth, Policy, Keys)
-│   │   │   ├── dto/                   # Request/Response data transfer objects
-│   │   │   ├── model/                 # JPA Entities & Polymorphic Key Strategies
-│   │   │   ├── repository/            # Spring Data JPA repositories
-│   │   │   ├── security/              # Session filters & authentication handlers
-│   │   │   └── service/               # Core business logic & ServiceHealthRegistry
-│   │   └── resources/
-│   │       ├── application.yml        # Application properties
-│   │       └── scripts/               # Redis Lua scripts (token_bucket.lua, anchored_window.lua)
-│   └── test/                          # Unit and integration test suite
+│   └── src/{api,components,context,hooks,types,utils}
+├── src/main/java/com/project/limiter/
+│   ├── algorithm/                     # Token bucket, anchored window, Redis script runner
+│   ├── cache/                         # In-memory policy, key, override and protection caches
+│   ├── controller/                    # Decision, feedback, auth, projects, policies, keys, overrides, red zones
+│   ├── firewall/                      # Firewall state cache, decision context, in-flight tracker
+│   ├── model/                         # JPA entities, key strategies, protection settings, enums
+│   ├── security/                      # Filters: auth flood, session, API key scope, in-flight, decision trace
+│   ├── service/                       # Gateway, adaptive protection, feedback, bans, red zones, identity, abuse rules
+│   ├── scheduler/                     # API key expiration sweeper
+│   └── actuator/                      # Local-only firewall and watchlist endpoints
+└── src/main/resources/
+    ├── db/migration/                  # Flyway migrations
+    └── scripts/                       # Redis Lua scripts
 ```
+
+The SDKs (`sdks/`) and the k6 workloads (`k6/`) are kept in separate local folders and are not part of this repository yet.
 
 ---
 
 ## 🔮 Roadmap & Future Improvements
 
-- [ ] **Redis Policy Cache Warmup**: Cache active policies in Redis to achieve 100% zero-database queries on the decision hot path.
-- [ ] **Dynamic Lua Script Caching**: Pre-load Lua scripts using `SCRIPT LOAD` and execute via `EVALSHA` to reduce network payload.
-- [ ] **Async Telemetry Pipeline**: Push allowed/denied decision events to a Kafka/RabbitMQ queue for real-time dashboards and surge alerts without blocking request threads.
-- [ ] **Sliding Window Counter**: Add sliding log and sliding window counter algorithms using Redis Sorted Sets (`ZSET`).
-- [ ] **Customer Key Quotas & Expiration**: Allow setting expiration dates and hard key limits per project.
+**Done**: atomic Lua rate limiting, one-round-trip checks, preloaded scripts, in-memory policy and key caches, key quotas and expiry, decision IDs and reason codes, shadow / enforce rollout, sensitive routes, overrides, traffic baselines, bans, red zones, credential-stuffing and enumeration detectors, load shedding, signed guest tokens and request fingerprints, sign-up abuse rules, JS and Java SDKs, policies from code, OpenAPI with CI drift check, blue-green deploys.
+
+**Next, in rough order**
+- [ ] Publish the SDKs (npm, Maven Central) and add per-package docs.
+- [ ] Forward end-user request signals (header order, JA4 from the edge) through the SDK so SDK traffic gets the same fingerprint as direct traffic.
+- [ ] Entity graph linking IP, device, guest token and user, so limits and quotas follow an identity across rotated IPs.
+- [ ] Evaluation harness numbers for every detector (detection rate, false positives, latency) before anything moves from `shadow` to `enforce` by default.
+- [ ] Async decision log, usage analytics and alerts.
+- [ ] Threat-reputation lists, bot signals, a risk score and challenges.
+- [ ] Per-tenant rule engine with dry-run.
+- [ ] Leaky bucket traffic shaping.
+- [ ] LLM-aware protection (token budgets, PII detection, prompt-injection tiers).
 
 ---
 

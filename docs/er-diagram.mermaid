@@ -8,12 +8,12 @@ erDiagram
     CUSTOMER {
         uuid id PK
         string name
-        string email
-        string password
+        string email UK
+        string password "BCrypt hash"
         string status
         string registrationFingerprint "device key: IP range + request fingerprint (HMAC)"
         string normalizedEmail "alias detection: lower case, no +tag, Gmail without dots"
-        jsonb protection "tenant signal modes (off, shadow, enforce)"
+        jsonb protection "signal modes (off, shadow, enforce), deviceSignals opt-in, autoCreatePolicies, defaultPolicyTemplate"
         timestamp createdAt
         timestamp updatedAt
     }
@@ -23,7 +23,7 @@ erDiagram
         uuid customerId FK
         string type "ALLOW or DENY"
         string dimension "IP, USER_ID, API_KEY or DEVICE"
-        string value "address, CIDR, user id or key prefix"
+        string value "address, CIDR, user id, key prefix or device hash"
         string reason
         timestamp expiresAt "null = until revoked"
         string createdBy
@@ -51,8 +51,10 @@ erDiagram
     PROJECT {
         uuid id PK
         uuid customerId FK
-        string name
+        string name "unique per customer"
         string status
+        string createdBy "who created it (session user or key prefix)"
+        string createdVia "CONSOLE, API or AUTO"
         timestamp createdAt
         timestamp updatedAt
     }
@@ -60,14 +62,16 @@ erDiagram
     POLICY {
         uuid id PK
         uuid projectId FK
-        string name
-        string endpoint
+        string name "unique per project"
+        string endpoint "route template; one live policy per project + endpoint"
         string algorithmType "TOKEN_BUCKET or ANCHORED_WINDOW"
         jsonb algorithmConfig
-        jsonb keyStrategy
+        jsonb keyStrategy "IP, USER_ID, ENDPOINT or COMPOSITE of those"
         string failMode "FAIL_OPEN or FAIL_CLOSED, used when Redis is down"
-        string status
-        jsonb protection "sensitive route category, guard override, signal modes"
+        string status "ACTIVE, INACTIVE or TERMINATED"
+        jsonb protection "sensitive route category, guard override, per-signal modes"
+        string createdBy
+        string createdVia "CONSOLE, API or AUTO (created by a check with createIfNotExist)"
         timestamp createdAt
         timestamp updatedAt
     }
@@ -76,11 +80,12 @@ erDiagram
         uuid id PK
         uuid customerId FK
         string name
-        string prefix
-        string keyHash
-        string usage
+        string prefix UK "public part of the key, used for lookup"
+        string keyHash UK "SHA-256 of the full key; the secret is shown once"
+        bigint usage "lifetime check counter"
         string status
-        string allowedIps "CIDR / IP whitelist"
+        string scopes "CHECK (default) and optionally MANAGE"
+        string allowedIps "CIDR / IP whitelist, matched against the calling server"
         timestamp expiresAt
         timestamp lastUsedAt
         timestamp createdAt
@@ -88,10 +93,59 @@ erDiagram
     }
 
     BUCKET {
-        string key PK "policyId + algorithmType + resolvedKey"
+        string key PK "policyId + resolvedKey"
         string algorithmType "TOKEN_BUCKET or ANCHORED_WINDOW"
         jsonb state "tokens+lastRefillAt OR windowStart+count, per algo"
         int ttl
     }
 
+    BASELINE {
+        string key PK "fw:bl:global, tenant, route or key"
+        float ewmaMean "traffic per interval"
+        float ewmaVariance "z-score input for TRAFFIC_ANOMALY"
+    }
+
+    BAN {
+        string key PK "fw:ban + fw:strike + fw:banlvl per tenant and subject"
+        string subject "IP, user or device"
+        int escalationLevel "1 min doubling to 1 h, one level forgiven per hour"
+        string cause "REPEATED_REFUSALS, CREDENTIAL_STUFFING, ENUMERATION or OPERATOR"
+    }
+
+    RED_ZONE {
+        string key PK "fw:rz per tenant and subject"
+        string level "WATCH, ELEVATED (throttle) or CRITICAL (block)"
+        int score
+        int ttl "6 h after the last finding"
+    }
+
+    DETECTOR_COUNTER {
+        string key PK "fw:cs, fw:en, fw:nf, fw:acct per tenant, subject and route"
+        string kind "credential stuffing, enumeration, 404 ratio, per-account failures"
+        int ttl
+    }
+
+    WATCH_ENTRY {
+        string key PK "platform watchlist: subject type and value (24 h TTL), not per tenant"
+        string reason "IDENTITY_CHURN, TOKEN_TAMPERED, SIGNUP_VELOCITY, DISPOSABLE_EMAIL ..."
+    }
+
+    QUOTA_COUNTER {
+        string key PK "quota:key:daily or quota:guest:token / device"
+        int count
+        int ttl
+    }
+
+    SESSION {
+        string key PK "session:token and otp:email (with TTL)"
+        string value "customerId or one-time code"
+    }
+
     POLICY ||--o{ BUCKET : "generates (runtime, Redis only)"
+    API_KEY ||--o{ QUOTA_COUNTER : "daily + lifetime plan quota"
+    CUSTOMER ||--o{ BASELINE : "tenant, route and key baselines"
+    CUSTOMER ||--o{ BAN : "per subject"
+    CUSTOMER ||--o{ RED_ZONE : "per subject"
+    CUSTOMER ||--o{ DETECTOR_COUNTER : "feedback and path counters"
+    CUSTOMER ||--o{ SESSION : "login session and reset code"
+    RED_ZONE ||--o{ RED_ZONE_EVENT : "level changes are written to PostgreSQL"

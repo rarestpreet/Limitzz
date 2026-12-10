@@ -1,5 +1,8 @@
 flowchart TD
-    Client[Customer Application / Browser]
+    EndUser["End user browser\n@limitzz/device-signals: consent-gated device hash\n(sent to the customer server as X-Device-Signals)"]
+    CustomerApp["Customer server + Limitzz SDK\n@limitzz/express or Spring Boot starter\ncheck() before the route, feedback() after it\nfail mode when Limitzz is unreachable"]
+    Console["Developer Console (React 19)\nPolicy Studio, Key Studio, overrides, red zones, docs"]
+    Client["Client of the Limitzz API\n(SDK, console or direct HTTP)"]
 
     subgraph Ingress["Ingress & Blue-Green Traffic Routing"]
         Nginx["Nginx Reverse Proxy\n(Active upstream: Blue 8081 / Green 8082)\nX-Forwarded-For replaced with the real client address"]
@@ -7,12 +10,12 @@ flowchart TD
 
     subgraph API_Layer["API & Ingress Security Layer"]
         AuthLimiterFilter["AuthRateLimitingFilter\n(/auth/** IP flood & brute-force protection)"]
-        AuthFilter["Gateway Auth & Validation\n(validate API key, CIDR whitelist, expiration)"]
+        AuthFilter["Gateway Auth & Validation\n(validate API key, CIDR whitelist, expiration)\nMANAGE-scoped keys may call project and policy routes"]
     end
 
     subgraph Core["Rate Limiter Core Service"]
         Controller["Decision Controller\nPOST /v1/check"]
-        PolicyResolver["Policy Resolver\n(load policy for project+endpoint)"]
+        PolicyResolver["Policy Resolver\n(load policy for project + endpoint)\ncreateIfNotExist: create the policy from the route template\n(capped, rate limited, off by default)"]
         KeyResolver["Key Resolver\n(apply keyStrategy -> build bucket key)"]
         CircuitBreaker{"Redis Circuit Breaker\nCLOSED / OPEN / HALF_OPEN"}
         OverrideCheck{"Operator overrides\nDENY: 429 OVERRIDE_DENY\nALLOW: skip limits (quota still counted)"}
@@ -44,7 +47,7 @@ flowchart TD
         RedZoneAPI["Red zones (A7)\n/red-zones: list, pin, clear, history\nGET /actuator/firewall (local only)"]
         BanService["Temporary bans (A3)\nstrikes on refusals, 2x escalation, decay"]
         HistoryWriter["Red zone history writer\n(bounded queue, drops when full)"]
-        AccountAPI["Account & Management Service\n(customer, project, policy, api-key CRUD)"]
+        AccountAPI["Account & Management Service\n(customer, project, policy, api-key, override CRUD,\nprotection settings, plan limits)"]
     end
 
     subgraph Storage["Persistent & High-Speed Storage"]
@@ -58,13 +61,16 @@ flowchart TD
         TenantCache["TenantProtectionCache\n(tenant signal modes, 60s TTL)"]
     end
 
-    subgraph Async["Async / Non-blocking Path"]
-        Queue["Decision Log Queue\n(planned: in-process batch writer)"]
+    subgraph Async["Async / Non-blocking Path (planned)"]
+        Queue["Decision Log Queue\n(PLANNED, not built yet: in-process batch writer)"]
         UsageWorker["Usage & Analytics Worker"]
         NotifyWorker["Notification Worker"]
         AnalyticsDB[("Analytics Store\ne.g. ClickHouse/Timescale")]
     end
 
+    EndUser -->|"request + X-Device-Signals"| CustomerApp
+    CustomerApp -->|"POST /v1/check, POST /v1/feedback (X-API-Key)"| Client
+    Console -->|"Bearer session"| Client
     Client -->|"/auth/** requests"| Nginx
     Client -->|"API key + request context (/v1/check)"| Nginx
     Client -->|"Management API calls (Bearer token)"| Nginx
@@ -126,9 +132,9 @@ flowchart TD
     Controller -->|"decision response + decisionId + reason codes"| Client
 
     Controller -.->|"async event, non-blocking"| Queue
-    Queue --> UsageWorker
-    Queue --> NotifyWorker
-    UsageWorker --> AnalyticsDB
+    Queue -.-> UsageWorker
+    Queue -.-> NotifyWorker
+    UsageWorker -.-> AnalyticsDB
     NotifyWorker -.-> Client
 
     AccountAPI --> Postgres
