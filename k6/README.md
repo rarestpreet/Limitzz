@@ -144,3 +144,32 @@ To ensure high-throughput testing succeeds without artificial server-side bottle
 | **Concurrency Burst** | **1,000** | 500 VUs burst | 198 ms | 375 ms | 461 ms | 509 ms | **`0.00%`** (0 errors) | **Zero race conditions**: Exactly 110 allowed (100 cap + 10 refilled) and 890 throttled. Atomic Lua verified. |
 | **25k RPS Stress Test** | **1,186,826** | **8,184 req/s** | 197 ms | 375 ms | 418 ms | 462 ms | **`0.00%`** (1 EOF drop) | **Single-node ceiling found at ~8.2k-10k RPS**. Zero crashes, memory leaks, or 500 errors under 1.2M requests. |
 
+
+---
+
+## Remote deployment (EC2) tests
+
+Run these from a machine other than the server (ideally an EC2 in the same region and VPC).
+
+| Script | Purpose | Server quotas |
+| :--- | :--- | :--- |
+| `cloud-workflow.js` | One pass over the product features: nginx edge and scanner paths, API key create / deactivate / reactivate / revoke / expiry / IP allowlist / scopes / key cap, daily quota end, rate-limit algorithms, decision contract, tenant isolation, overrides, temporary bans, red zones, credential stuffing, enumeration, feedback, optional auth flood | Default (2,000 / day, 10,000 lifetime) so the quota test runs |
+| `cloud-benchmark.js` | Latency, capacity and concurrency correctness through `POST /v1/check` with a real key | Raised, or it refuses to start |
+
+```bash
+k6 run -e BASE_URL=http://<host> -e ACCOUNT1_EMAIL=... -e ACCOUNT1_PASSWORD=... \
+       -e ACCOUNT2_EMAIL=... -e ACCOUNT2_PASSWORD=... -e RUN_LABEL=mumbai-wf k6/cloud-workflow.js
+k6 run -e BASE_URL=http://<host> -e SCENARIO=concurrency -e ACCOUNT1_EMAIL=... -e ACCOUNT1_PASSWORD=... k6/cloud-benchmark.js
+```
+Results are written to `k6/results/<RUN_LABEL>-<script>.json`.
+
+### Phases (one server configuration each; see `.deploy-secrets/ENV_APP` comments)
+
+| `PHASE=` | Server config | What it covers |
+| :--- | :--- | :--- |
+| `workflow` | default quotas, `SIGNUP_ABUSE=ENFORCE` | Signs up its own accounts (1 disposable + 4 random gmail from one device: disposable refused, 2 created, 2 refused), then edge/firewall, key lifecycle, quota end, rate limits, tenant isolation, overrides, bans, red zones, detectors, sensitive-route guard, guest demo identity, policy auto-creation |
+| `bench` | raised quotas | smoke, 500-user concurrency check, latency at 200/500/1000 rps, capacity ramp, all via `/v1/check` |
+| `loadshed` | raised quotas + `LOAD_SHED=ENFORCE`, low thresholds | guests 503, tenant FAIL_OPEN/FAIL_CLOSED shed answers, recovery |
+| `failmode` | any | Redis stopped via `REDIS_STOP_CMD`: FAIL_OPEN allows, FAIL_CLOSED refuses, recovery time |
+
+Accounts made by `workflow` are saved to `k6/results/accounts-<client>.json` (plaintext passwords, keep private) and reused by the other phases. A device may sign up only 3 accounts per 30 days and 3 attempts per hour, so delete that file only when you need new ones.

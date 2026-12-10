@@ -1,0 +1,288 @@
+{
+  "meta": {
+    "base_url": "https://limitzz.duckdns.org",
+    "pressure_vus": 300,
+    "finished_at_utc": "2026-12-10T18:57:53.747Z",
+    "client_label": "home laptop India to ap-south-1",
+    "target_label": "ec2 ap-south-1 2GB, nginx+app, cloud Postgres (Supabase) + cloud Redis, TLS"
+  },
+  "summary": {
+    "options": {
+      "summaryTimeUnit": "",
+      "noColor": false,
+      "summaryTrendStats": [
+        "avg",
+        "med",
+        "p(95)",
+        "max"
+      ]
+    },
+    "state": {
+      "isStdOutTTY": false,
+      "isStdErrTTY": false,
+      "testRunDurationMs": 40276.599542
+    },
+    "metrics": {
+      "http_req_duration": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "avg": 637.0729144704923,
+          "med": 220.990913,
+          "p(95)": 2836.3359439999995,
+          "max": 7491.480536
+        }
+      },
+      "http_req_receiving": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "avg": 0.10918090204225298,
+          "med": 0.1054465,
+          "p(95)": 0.16663299999999998,
+          "max": 0.589437
+        }
+      },
+      "http_req_tls_handshaking": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "avg": 2.863520071690143,
+          "med": 0,
+          "p(95)": 0,
+          "max": 274.113276
+        }
+      },
+      "shed_pressure_answers_marked_LOAD_SHED": {
+        "type": "counter",
+        "contains": "default",
+        "values": {
+          "count": 14092,
+          "rate": 349.88057979683754
+        }
+      },
+      "data_sent": {
+        "values": {
+          "count": 5573829,
+          "rate": 138388.7682520882
+        },
+        "type": "counter",
+        "contains": "data"
+      },
+      "http_req_waiting": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "med": 220.839441,
+          "p(95)": 2836.2184173499995,
+          "max": 7491.33377,
+          "avg": 636.9055856764095
+        }
+      },
+      "shed_tenant_fail_open_answers": {
+        "type": "counter",
+        "contains": "default",
+        "values": {
+          "count": 5,
+          "rate": 0.12414156251661848
+        },
+        "thresholds": {
+          "count>0": {
+            "ok": true
+          }
+        }
+      },
+      "http_req_connecting": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "avg": 1.1487199471126763,
+          "med": 0,
+          "p(95)": 0,
+          "max": 1037.991913
+        }
+      },
+      "http_req_duration{expected_response:true}": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "avg": 636.7961175990125,
+          "med": 220.9271965,
+          "p(95)": 2836.2315654,
+          "max": 7491.480536
+        }
+      },
+      "vus": {
+        "type": "gauge",
+        "contains": "default",
+        "values": {
+          "value": 0,
+          "min": 0,
+          "max": 301
+        }
+      },
+      "http_req_blocked": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "p(95)": 0.012903449999999993,
+          "max": 1134.699006,
+          "avg": 4.024761525281701,
+          "med": 0.0069485
+        }
+      },
+      "vus_max": {
+        "type": "gauge",
+        "contains": "default",
+        "values": {
+          "value": 302,
+          "min": 302,
+          "max": 302
+        }
+      },
+      "shed_guest_503": {
+        "type": "counter",
+        "contains": "default",
+        "values": {
+          "count": 5,
+          "rate": 0.12414156251661848
+        },
+        "thresholds": {
+          "count>0": {
+            "ok": true
+          }
+        }
+      },
+      "http_reqs": {
+        "type": "counter",
+        "contains": "default",
+        "values": {
+          "count": 14200,
+          "rate": 352.5620375471965
+        }
+      },
+      "iterations": {
+        "type": "counter",
+        "contains": "default",
+        "values": {
+          "count": 14173,
+          "rate": 351.89167310960676
+        }
+      },
+      "checks": {
+        "type": "rate",
+        "contains": "default",
+        "values": {
+          "rate": 1,
+          "passes": 17,
+          "fails": 0
+        }
+      },
+      "http_req_failed": {
+        "type": "rate",
+        "contains": "default",
+        "values": {
+          "rate": 0.0007042253521126761,
+          "passes": 10,
+          "fails": 14190
+        }
+      },
+      "data_received": {
+        "type": "counter",
+        "contains": "data",
+        "values": {
+          "count": 14118822,
+          "rate": 350546.52479480166
+        }
+      },
+      "iteration_duration": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "med": 221.27937,
+          "p(95)": 2846.312447,
+          "max": 7491.881593,
+          "avg": 642.4748983460062
+        }
+      },
+      "http_req_sending": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "p(95)": 0.05261729999999997,
+          "max": 25.066859,
+          "avg": 0.0581478920422535,
+          "med": 0.030199499999999997
+        }
+      },
+      "shed_tenant_fail_closed_refusals": {
+        "type": "counter",
+        "contains": "default",
+        "values": {
+          "count": 5,
+          "rate": 0.12414156251661848
+        },
+        "thresholds": {
+          "count>0": {
+            "ok": true
+          }
+        }
+      }
+    },
+    "setup_data": {
+      "token": "f3c08916-2a6e-4fe4-979b-6467beac99c4",
+      "apiKey": "<redacted-api-key>",
+      "closedEp": "/shed/1796929033991/closed",
+      "keyId": "7b6cf3cc-0c74-4f95-ba14-c336e56a729d",
+      "openEp": "/shed/1796929033991/open",
+      "policies": [
+        "42e01f39-4a75-4c29-b4f6-42e29fba2b40",
+        "e15c41fe-8f59-48f4-9c4a-9d2464b26c33"
+      ],
+      "projectId": "34e3c485-41b3-43f4-be29-53a8e6fcef00"
+    },
+    "root_group": {
+      "name": "",
+      "path": "",
+      "id": "d41d8cd98f00b204e9800998ecf8427e",
+      "groups": [],
+      "checks": [
+          {
+            "passes": 5,
+            "fails": 0,
+            "name": "level 1: guest demo refused 503 with Retry-After",
+            "path": "::level 1: guest demo refused 503 with Retry-After",
+            "id": "d87b453861a783d6c224fe9aa25f30de"
+          },
+          {
+            "path": "::level 3, FAIL_OPEN policy: allowed with reason LOAD_SHED",
+            "id": "18caa02917e904aebd4b30865ff78f52",
+            "passes": 5,
+            "fails": 0,
+            "name": "level 3, FAIL_OPEN policy: allowed with reason LOAD_SHED"
+          },
+          {
+            "name": "level 3, FAIL_CLOSED policy: refused with reason LOAD_SHED",
+            "path": "::level 3, FAIL_CLOSED policy: refused with reason LOAD_SHED",
+            "id": "f50336b63fdd906365a40ea463bc6d77",
+            "passes": 5,
+            "fails": 0
+          },
+          {
+            "name": "recovery: guest demo served again after the pressure ends",
+            "path": "::recovery: guest demo served again after the pressure ends",
+            "id": "5af51c8b93bf80a4ca98dab0646cc81d",
+            "passes": 1,
+            "fails": 0
+          },
+          {
+            "passes": 1,
+            "fails": 0,
+            "name": "recovery: FAIL_CLOSED tenant checks decided normally again",
+            "path": "::recovery: FAIL_CLOSED tenant checks decided normally again",
+            "id": "3c37104fbbfac63d8c338ae9d1cf33fd"
+          }
+        ]
+    }
+  }
+}

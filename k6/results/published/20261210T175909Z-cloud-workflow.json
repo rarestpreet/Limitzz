@@ -1,0 +1,1430 @@
+{
+  "meta": {
+    "base_url": "https://limitzz.duckdns.org",
+    "finished_at_utc": "2026-12-10T18:00:04.882Z",
+    "skipped": []
+  },
+  "groups": [
+    {
+      "group": "setup",
+      "passes": 1,
+      "fails": 0,
+      "failed": []
+    },
+    {
+      "group": "setup / 0 sign-up and abuse rules",
+      "passes": 9,
+      "fails": 3,
+      "failed": [
+        "sign-up: disposable address refused (400 DISPOSABLE_EMAIL)",
+        "sign-up: gmail #3 refused 429 (device velocity, 3 per hour)",
+        "sign-up: gmail #4 refused 429 (same device)"
+      ]
+    },
+    {
+      "group": "1 edge and firewall",
+      "passes": 12,
+      "fails": 0,
+      "failed": []
+    },
+    {
+      "group": "2 accounts and sessions",
+      "passes": 6,
+      "fails": 0,
+      "failed": []
+    },
+    {
+      "group": "3 project, policies and main key",
+      "passes": 1,
+      "fails": 0,
+      "failed": []
+    },
+    {
+      "group": "4 rate limiting and decision contract",
+      "passes": 22,
+      "fails": 0,
+      "failed": []
+    },
+    {
+      "group": "5 API key lifecycle",
+      "passes": 18,
+      "fails": 0,
+      "failed": []
+    },
+    {
+      "group": "6 daily key quota",
+      "passes": 5,
+      "fails": 0,
+      "failed": []
+    },
+    {
+      "group": "7 overrides",
+      "passes": 12,
+      "fails": 0,
+      "failed": []
+    },
+    {
+      "group": "8 bans, red zones and detectors",
+      "passes": 22,
+      "fails": 0,
+      "failed": []
+    },
+    {
+      "group": "9 sensitive route guard and protection modes",
+      "passes": 13,
+      "fails": 0,
+      "failed": []
+    },
+    {
+      "group": "10 guest demo identity",
+      "passes": 6,
+      "fails": 0,
+      "failed": []
+    },
+    {
+      "group": "11 policy auto-creation (createIfNotExist)",
+      "passes": 9,
+      "fails": 0,
+      "failed": []
+    }
+  ],
+  "summary": {
+    "setup_data": {
+      "accounts": [
+        {
+          "email": "<redacted-test-email>",
+          "password": "<redacted-password>"
+        },
+        {
+          "email": "<redacted-test-email>",
+          "password": "<redacted-password>"
+        },
+        {
+          "email": "<redacted-test-email>",
+          "password": "<redacted-password>"
+        }
+      ],
+      "signedUp": true
+    },
+    "root_group": {
+      "path": "",
+      "id": "d41d8cd98f00b204e9800998ecf8427e",
+      "groups": [
+        {
+          "checks": [],
+          "name": "setup",
+          "path": "::setup",
+          "id": "5c0f8025f7e0b6654089e5b00e950f1a",
+          "groups": [
+              {
+                "id": "8fa5d589d8af61c56bba4d0d4b5d31dd",
+                "groups": [],
+                "checks": [
+                    {
+                      "passes": 1,
+                      "fails": 0,
+                      "name": "sign-up: malformed email -> 400",
+                      "path": "::setup::0 sign-up and abuse rules::sign-up: malformed email -> 400",
+                      "id": "aee2709d7185fc2b22ced24b026e0f4f"
+                    },
+                    {
+                      "passes": 1,
+                      "fails": 0,
+                      "name": "sign-up: missing name and password -> 400",
+                      "path": "::setup::0 sign-up and abuse rules::sign-up: missing name and password -> 400",
+                      "id": "ffe96876cd6b7af35e4112fbecb7b676"
+                    },
+                    {
+                      "name": "sign-up: disposable address refused (400 DISPOSABLE_EMAIL)",
+                      "path": "::setup::0 sign-up and abuse rules::sign-up: disposable address refused (400 DISPOSABLE_EMAIL)",
+                      "id": "65c071df4f77d638f6e3429824913bb3",
+                      "passes": 0,
+                      "fails": 1
+                    },
+                    {
+                      "name": "sign-up: gmail #1 created, no email verification step (201)",
+                      "path": "::setup::0 sign-up and abuse rules::sign-up: gmail #1 created, no email verification step (201)",
+                      "id": "a1f9bebc63764deb886be964a6d294db",
+                      "passes": 1,
+                      "fails": 0
+                    },
+                    {
+                      "fails": 0,
+                      "name": "sign-up: gmail #2 created (201)",
+                      "path": "::setup::0 sign-up and abuse rules::sign-up: gmail #2 created (201)",
+                      "id": "f6f4fb58a1b60fda518fab4cfe2e4f34",
+                      "passes": 1
+                    },
+                    {
+                      "name": "sign-up: gmail #3 refused 429 (device velocity, 3 per hour)",
+                      "path": "::setup::0 sign-up and abuse rules::sign-up: gmail #3 refused 429 (device velocity, 3 per hour)",
+                      "id": "21a6345711e476f9c04de9bbc036cc7b",
+                      "passes": 0,
+                      "fails": 1
+                    },
+                    {
+                      "path": "::setup::0 sign-up and abuse rules::sign-up: gmail #4 refused 429 (same device)",
+                      "id": "ffaf1f1bea199244309431c06929b26c",
+                      "passes": 0,
+                      "fails": 1,
+                      "name": "sign-up: gmail #4 refused 429 (same device)"
+                    },
+                    {
+                      "id": "1f71c0a4c2f42a19f78576aaffdcee27",
+                      "passes": 1,
+                      "fails": 0,
+                      "name": "sign-up: same email twice refused",
+                      "path": "::setup::0 sign-up and abuse rules::sign-up: same email twice refused"
+                    },
+                    {
+                      "fails": 0,
+                      "name": "sign-up: plus-alias of an existing gmail refused",
+                      "path": "::setup::0 sign-up and abuse rules::sign-up: plus-alias of an existing gmail refused",
+                      "id": "47088f8486b3170960b0be89af450b48",
+                      "passes": 1
+                    },
+                    {
+                      "name": "sign-up: account 1 logs in immediately",
+                      "path": "::setup::0 sign-up and abuse rules::sign-up: account 1 logs in immediately",
+                      "id": "4cef22008da946743f0357283b9fb283",
+                      "passes": 1,
+                      "fails": 0
+                    },
+                    {
+                      "fails": 0,
+                      "name": "sign-up: account 2 logs in immediately",
+                      "path": "::setup::0 sign-up and abuse rules::sign-up: account 2 logs in immediately",
+                      "id": "945237a9231b3486e1b52004db1a4292",
+                      "passes": 1
+                    },
+                    {
+                      "path": "::setup::0 sign-up and abuse rules::sign-up: account 3 logs in immediately",
+                      "id": "d97adc6bf27c50d5474fa2e9d5a137ba",
+                      "passes": 1,
+                      "fails": 0,
+                      "name": "sign-up: account 3 logs in immediately"
+                    }
+                  ],
+                "name": "0 sign-up and abuse rules",
+                "path": "::setup::0 sign-up and abuse rules"
+              }
+            ]
+        },
+        {
+          "id": "81e4adc20d5f94148f3dd17ab5a8a223",
+          "groups": [],
+          "checks": [
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "health 200 and UP",
+                "path": "::1 edge and firewall::health 200 and UP",
+                "id": "fdfe4c053f156ee3d7854fbabea4557a"
+              },
+              {
+                "fails": 0,
+                "name": "public plan limits readable",
+                "path": "::1 edge and firewall::public plan limits readable",
+                "id": "23fcd5bebf072f3db5530f4c684369ba",
+                "passes": 1
+              },
+              {
+                "id": "48d5ba1a3270963007cba4cc46e1f1eb",
+                "passes": 1,
+                "fails": 0,
+                "name": "nginx drops scanner path /.env (444, no response)",
+                "path": "::1 edge and firewall::nginx drops scanner path /.env (444, no response)"
+              },
+              {
+                "name": "nginx drops scanner path /.git/config (444, no response)",
+                "path": "::1 edge and firewall::nginx drops scanner path /.git/config (444, no response)",
+                "id": "100b3fa2f9436efc969c91aeb7e67923",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "fails": 0,
+                "name": "nginx drops scanner path /wp-login.php (444, no response)",
+                "path": "::1 edge and firewall::nginx drops scanner path /wp-login.php (444, no response)",
+                "id": "b735c51e27b907581dc4b72a24cb1f7d",
+                "passes": 1
+              },
+              {
+                "name": "nginx drops scanner path /backup.sql (444, no response)",
+                "path": "::1 edge and firewall::nginx drops scanner path /backup.sql (444, no response)",
+                "id": "b84d3ea0d4a5c12487573bd03975cb66",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "nginx drops scanner path /service-account.json (444, no response)",
+                "path": "::1 edge and firewall::nginx drops scanner path /service-account.json (444, no response)",
+                "id": "c84695dd8ce42f160b69812b51c18b77",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "id": "8e3b80a2a7c2eaa834ec02d486c873c5",
+                "passes": 1,
+                "fails": 0,
+                "name": "operator endpoint /actuator/firewall not public",
+                "path": "::1 edge and firewall::operator endpoint /actuator/firewall not public"
+              },
+              {
+                "fails": 0,
+                "name": "operator endpoint /actuator/watchlist not public",
+                "path": "::1 edge and firewall::operator endpoint /actuator/watchlist not public",
+                "id": "84e0d75989d086d38857a826afc5499e",
+                "passes": 1
+              },
+              {
+                "name": "swagger UI not public",
+                "path": "::1 edge and firewall::swagger UI not public",
+                "id": "82a5f4ee44cd7be2479c0ec6a15d4ff5",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "no API key -> 401 API_KEY_MISSING",
+                "path": "::1 edge and firewall::no API key -> 401 API_KEY_MISSING",
+                "id": "36a65b6113eadc46b56a9cd77bb09925"
+              },
+              {
+                "fails": 0,
+                "name": "garbage key -> 401 API_KEY_INVALID",
+                "path": "::1 edge and firewall::garbage key -> 401 API_KEY_INVALID",
+                "id": "1a851793957ce54d9c389cabfdda960f",
+                "passes": 1
+              }
+            ],
+          "name": "1 edge and firewall",
+          "path": "::1 edge and firewall"
+        },
+        {
+          "id": "e716b36b10a0a84f3ff0ecdcd4cc6a0f",
+          "groups": [],
+          "checks": [
+              {
+                "id": "05012b948817e0f04ea4af64d0a8dfce",
+                "passes": 1,
+                "fails": 0,
+                "name": "account 1 logs in",
+                "path": "::2 accounts and sessions::account 1 logs in"
+              },
+              {
+                "name": "account 2 logs in",
+                "path": "::2 accounts and sessions::account 2 logs in",
+                "id": "5321fadaa616ed7c0ee5ae65aff6f8b3",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "GET /customers/me with token",
+                "path": "::2 accounts and sessions::GET /customers/me with token",
+                "id": "44661759fd0cd7ce3e7d1f4d7406b4a4",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "GET /customers/me without token refused",
+                "path": "::2 accounts and sessions::GET /customers/me without token refused",
+                "id": "feb684dcf323a7e0cad7116353407972",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "garbage token refused",
+                "path": "::2 accounts and sessions::garbage token refused",
+                "id": "b5ee7f991b3fb5f5b0784b9785ef50ea",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "wrong password refused",
+                "path": "::2 accounts and sessions::wrong password refused",
+                "id": "50ca9bf5faee85bfb2a13d73adf2f8e9",
+                "passes": 1,
+                "fails": 0
+              }
+            ],
+          "name": "2 accounts and sessions",
+          "path": "::2 accounts and sessions"
+        },
+        {
+          "name": "3 project, policies and main key",
+          "path": "::3 project, policies and main key",
+          "id": "5a3dc3b5ba1777556650deb6a1d64a63",
+          "groups": [],
+          "checks": [
+              {
+                "fails": 0,
+                "name": "all 9 workflow policies created",
+                "path": "::3 project, policies and main key::all 9 workflow policies created",
+                "id": "10fe035e33c9563974166cf41c62a701",
+                "passes": 1
+              }
+            ]
+        },
+        {
+          "groups": [],
+          "checks": [
+              {
+                "name": "allow: 200, allowed true",
+                "path": "::4 rate limiting and decision contract::allow: 200, allowed true",
+                "id": "aa65df00719cfa7ebe19a225e2639e7c",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "fails": 0,
+                "name": "allow: decisionId is a ULID",
+                "path": "::4 rate limiting and decision contract::allow: decisionId is a ULID",
+                "id": "0e1eca53088f9f92cb63fdc16731220e",
+                "passes": 1
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "allow: RFC rate-limit headers (limit 3)",
+                "path": "::4 rate limiting and decision contract::allow: RFC rate-limit headers (limit 3)",
+                "id": "7dfa8a19560c765963ffeee0282995a5"
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "anchored window: 3 of 3 allowed",
+                "path": "::4 rate limiting and decision contract::anchored window: 3 of 3 allowed",
+                "id": "4a99b4b687a70c1b5ecde724043fc0f2"
+              },
+              {
+                "name": "anchored window: 4th is 429 RATE_LIMIT_EXCEEDED",
+                "path": "::4 rate limiting and decision contract::anchored window: 4th is 429 RATE_LIMIT_EXCEEDED",
+                "id": "07cb8c71765a1514cdc9c94c7675c766",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "deny: Retry-After and decisionId present",
+                "path": "::4 rate limiting and decision contract::deny: Retry-After and decisionId present",
+                "id": "e6ac7f1aef993ffc9e6d778b2847335a"
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "deny: body allowed=false remaining=0",
+                "path": "::4 rate limiting and decision contract::deny: body allowed=false remaining=0",
+                "id": "8296b22b827e51d4c159e33e5c2b6588"
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "key strategy IP: another caller is unaffected",
+                "path": "::4 rate limiting and decision contract::key strategy IP: another caller is unaffected",
+                "id": "a9cfe2dc0f4abaa6246a74c331b87ce1"
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "token bucket: burst up to capacity (3/3)",
+                "path": "::4 rate limiting and decision contract::token bucket: burst up to capacity (3/3)",
+                "id": "0eaba6ec7785b2a901288fb252c9fc1f"
+              },
+              {
+                "name": "token bucket: empty -> 429",
+                "path": "::4 rate limiting and decision contract::token bucket: empty -> 429",
+                "id": "720d3f65b86bc1e054737278ec214a9c",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "token bucket: refills over time (allowed after 3.6 s)",
+                "path": "::4 rate limiting and decision contract::token bucket: refills over time (allowed after 3.6 s)",
+                "id": "64762714fe44fb1927fd0b5dd6b45fb1",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "missing clientIp/user -> 400 INVALID_REQUEST or default key",
+                "path": "::4 rate limiting and decision contract::missing clientIp/user -> 400 INVALID_REQUEST or default key",
+                "id": "1263db6293f5060be17e89ec1f55370b",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "unknown endpoint -> POLICY_NOT_FOUND",
+                "path": "::4 rate limiting and decision contract::unknown endpoint -> POLICY_NOT_FOUND",
+                "id": "6dfc18143accc4b9a68e7b8f478d389b",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "path longer than 2048 -> 400",
+                "path": "::4 rate limiting and decision contract::path longer than 2048 -> 400",
+                "id": "1ed06113fb59a0174411ef0f45b36418",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "policy set INACTIVE",
+                "path": "::4 rate limiting and decision contract::policy set INACTIVE",
+                "id": "358dee4c4203f4fdcb71585fed38314e"
+              },
+              {
+                "fails": 0,
+                "name": "inactive policy stops matching (within 15 s)",
+                "path": "::4 rate limiting and decision contract::inactive policy stops matching (within 15 s)",
+                "id": "a42d3e21025d1262814b34fc617e5d8e",
+                "passes": 1
+              },
+              {
+                "name": "policy set ACTIVE again",
+                "path": "::4 rate limiting and decision contract::policy set ACTIVE again",
+                "id": "4ada89bfa7bb42103ababf0695ed8d8f",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "reactivated policy answers again (within 15 s)",
+                "path": "::4 rate limiting and decision contract::reactivated policy answers again (within 15 s)",
+                "id": "bf9708d769694254cd84aaa7db8d8d84",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "fails": 0,
+                "name": "account 2 can create its own key",
+                "path": "::4 rate limiting and decision contract::account 2 can create its own key",
+                "id": "f9fd126316cd69a5fb526eae8af85e3b",
+                "passes": 1
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "isolation: account 2 key cannot see account 1 policy",
+                "path": "::4 rate limiting and decision contract::isolation: account 2 key cannot see account 1 policy",
+                "id": "e9002b0b46832a182737f8db6416a028"
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "isolation: account 2 cannot revoke account 1 key",
+                "path": "::4 rate limiting and decision contract::isolation: account 2 cannot revoke account 1 key",
+                "id": "5ebef85cee721ecdff54b120b7a2b72f"
+              },
+              {
+                "path": "::4 rate limiting and decision contract::isolation: account 2 cannot read account 1 policy",
+                "id": "988b399a7220e719f74f2a766c084174",
+                "passes": 1,
+                "fails": 0,
+                "name": "isolation: account 2 cannot read account 1 policy"
+              }
+            ],
+          "name": "4 rate limiting and decision contract",
+          "path": "::4 rate limiting and decision contract",
+          "id": "a7a4c2680c93cc07114c09d29a781eec"
+        },
+        {
+          "name": "5 API key lifecycle",
+          "path": "::5 API key lifecycle",
+          "id": "83ba1fd6bf21d379d7568659691ebb31",
+          "groups": [],
+          "checks": [
+              {
+                "name": "create second key",
+                "path": "::5 API key lifecycle::create second key",
+                "id": "8213189b550c54308b6f1b94cf76cb17",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "new key works",
+                "path": "::5 API key lifecycle::new key works",
+                "id": "5d6aa7a358e00df9d1b1898afca14b89",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "deactivate -> 200",
+                "path": "::5 API key lifecycle::deactivate -> 200",
+                "id": "7702cbd294306fe8d8ac1d825407b415"
+              },
+              {
+                "path": "::5 API key lifecycle::inactive key refused 401 API_KEY_INVALID (within 20 s)",
+                "id": "4c65128d2d8321fc8d036c98be1ef17a",
+                "passes": 1,
+                "fails": 0,
+                "name": "inactive key refused 401 API_KEY_INVALID (within 20 s)"
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "reactivate -> 200",
+                "path": "::5 API key lifecycle::reactivate -> 200",
+                "id": "be08761a4a2ee4214233eca585fdc4fd"
+              },
+              {
+                "fails": 0,
+                "name": "reactivated key works again (within 20 s)",
+                "path": "::5 API key lifecycle::reactivated key works again (within 20 s)",
+                "id": "eb0edb5aff777aa181659e59ea8aeed3",
+                "passes": 1
+              },
+              {
+                "fails": 0,
+                "name": "key cap: key number 3 refused (plan allows 2 active)",
+                "path": "::5 API key lifecycle::key cap: key number 3 refused (plan allows 2 active)",
+                "id": "11369a3a6275f7abd9f5910db6953c61",
+                "passes": 1
+              },
+              {
+                "name": "revoke (DELETE) -> 204/200",
+                "path": "::5 API key lifecycle::revoke (DELETE) -> 204/200",
+                "id": "392aa373e22f5c7ea5a090818ba2f046",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "revoked key refused 401 (within 20 s)",
+                "path": "::5 API key lifecycle::revoked key refused 401 (within 20 s)",
+                "id": "0aaf0cb43f01094d67ce5d0222fbb133",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "create key expiring in 8 s",
+                "path": "::5 API key lifecycle::create key expiring in 8 s",
+                "id": "52bf29ce9e45874ffa6d6dc3f485129a",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "expiring key works before expiry",
+                "path": "::5 API key lifecycle::expiring key works before expiry",
+                "id": "2f0ee58709281716163b76843f4bf371",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "expired key refused 401 (within 20 s)",
+                "path": "::5 API key lifecycle::expired key refused 401 (within 20 s)",
+                "id": "aa4619d03684a2b691939b9986cfdb32",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "fails": 0,
+                "name": "create key restricted to 203.0.113.0/24",
+                "path": "::5 API key lifecycle::create key restricted to 203.0.113.0/24",
+                "id": "aeccb35bc470e335f6847ccc116848b5",
+                "passes": 1
+              },
+              {
+                "id": "dc8748723804df6ddd936ec4633a0fa7",
+                "passes": 1,
+                "fails": 0,
+                "name": "allowlist: caller outside range -> 403 CALLER_IP_NOT_ALLOWED",
+                "path": "::5 API key lifecycle::allowlist: caller outside range -> 403 CALLER_IP_NOT_ALLOWED"
+              },
+              {
+                "name": "scope: CHECK key cannot createIfNotExist (403 API_KEY_SCOPE)",
+                "path": "::5 API key lifecycle::scope: CHECK key cannot createIfNotExist (403 API_KEY_SCOPE)",
+                "id": "e6239ab460a01b03f2899c9809c07a90",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "scope: CHECK key cannot use management API",
+                "path": "::5 API key lifecycle::scope: CHECK key cannot use management API",
+                "id": "6a1b760d5aa28773613b29494311471b",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "create MANAGE key",
+                "path": "::5 API key lifecycle::create MANAGE key",
+                "id": "ad6fa1545bcb70aa9b7a83d3dcdffd9f",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "MANAGE key can find-or-create a project",
+                "path": "::5 API key lifecycle::MANAGE key can find-or-create a project",
+                "id": "7b89bc574adc27ed72c0419716160f78",
+                "passes": 1,
+                "fails": 0
+              }
+            ]
+        },
+        {
+          "name": "6 daily key quota",
+          "path": "::6 daily key quota",
+          "id": "936ce44874ff072ce9fddeca4e626de0",
+          "groups": [],
+          "checks": [
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "create key for quota test",
+                "path": "::6 daily key quota::create key for quota test",
+                "id": "3d86e5c303b984b24de68b546dccaa1f"
+              },
+              {
+                "name": "quota ends with 403 QUOTA_DAILY_EXCEEDED",
+                "path": "::6 daily key quota::quota ends with 403 QUOTA_DAILY_EXCEEDED",
+                "id": "8ca983dbb322703cd0997d2926c23360",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "path": "::6 daily key quota::exactly the daily quota (2000) was allowed",
+                "id": "3912159b5981b73492195ddc493ce392",
+                "passes": 1,
+                "fails": 0,
+                "name": "exactly the daily quota (2000) was allowed"
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "quota stays exhausted",
+                "path": "::6 daily key quota::quota stays exhausted",
+                "id": "d5444dbae2e1198ef5eccd302f3e757a"
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "other keys are unaffected by an exhausted key",
+                "path": "::6 daily key quota::other keys are unaffected by an exhausted key",
+                "id": "9d6b5d767c422b4023c7a173fbf781cf"
+              }
+            ]
+        },
+        {
+          "name": "7 overrides",
+          "path": "::7 overrides",
+          "id": "0a94fd07b7ef57b46ab417a833410e23",
+          "groups": [],
+          "checks": [
+              {
+                "path": "::7 overrides::DENY override on a CIDR created with audit fields",
+                "id": "9ea221eaa6cbbbc31c2300e30394e430",
+                "passes": 1,
+                "fails": 0,
+                "name": "DENY override on a CIDR created with audit fields"
+              },
+              {
+                "name": "deny: caller inside CIDR -> 429 OVERRIDE_DENY",
+                "path": "::7 overrides::deny: caller inside CIDR -> 429 OVERRIDE_DENY",
+                "id": "1207a22dc34e7a713526bb5793b53d34",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "deny: caller outside CIDR unaffected",
+                "path": "::7 overrides::deny: caller outside CIDR unaffected",
+                "id": "929085125cd129423d990b76877da78d",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "ALLOW override created",
+                "path": "::7 overrides::ALLOW override created",
+                "id": "5350c97278133762574058ef0bd2e52b",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "allow skips the policy limit (5 of 5 over a limit of 2)",
+                "path": "::7 overrides::allow skips the policy limit (5 of 5 over a limit of 2)",
+                "id": "e7d868118ee5b15f682b97b9ac55ed27",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "deny wins over allow",
+                "path": "::7 overrides::deny wins over allow",
+                "id": "5db71d650cc48b4bc7d4d2ea257f7669"
+              },
+              {
+                "name": "USER_ID deny applies",
+                "path": "::7 overrides::USER_ID deny applies",
+                "id": "0ba4f8ad61fc8e4e1fef466038ce3406",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "invalid IP rejected 400",
+                "path": "::7 overrides::invalid IP rejected 400",
+                "id": "adb6046b54d7fca0e0086515a06ce262"
+              },
+              {
+                "fails": 0,
+                "name": "past expiry rejected 400",
+                "path": "::7 overrides::past expiry rejected 400",
+                "id": "99e4a99a20dd2b7b83f91bc02db7b997",
+                "passes": 1
+              },
+              {
+                "fails": 0,
+                "name": "list shows active overrides",
+                "path": "::7 overrides::list shows active overrides",
+                "id": "24dd91dc6613f22395b89c7c2f99799a",
+                "passes": 1
+              },
+              {
+                "id": "ce9808beac82e4418395a5c49f3c3c2f",
+                "passes": 1,
+                "fails": 0,
+                "name": "revoked deny no longer applies",
+                "path": "::7 overrides::revoked deny no longer applies"
+              },
+              {
+                "id": "9cde568db5423d7954215893e3dc9eb1",
+                "passes": 1,
+                "fails": 0,
+                "name": "revoked overrides kept in history with revokedBy",
+                "path": "::7 overrides::revoked overrides kept in history with revokedBy"
+              }
+            ]
+        },
+        {
+          "checks": [
+            {
+              "name": "shadow mode: ban never shows in responses (0 of 70)",
+              "path": "::8 bans, red zones and detectors::shadow mode: ban never shows in responses (0 of 70)",
+              "id": "9478fd2354e144b684cf5c2ff6f965a7",
+              "passes": 1,
+              "fails": 0
+            },
+            {
+              "id": "d8cd86148fb682a8a29c0d68463a6644",
+              "passes": 1,
+              "fails": 0,
+              "name": "enforce: repeated refusals -> 429 TEMPORARY_BAN",
+              "path": "::8 bans, red zones and detectors::enforce: repeated refusals -> 429 TEMPORARY_BAN"
+            },
+            {
+              "fails": 0,
+              "name": "ban Retry-After is the first ban length (<= 60 s)",
+              "path": "::8 bans, red zones and detectors::ban Retry-After is the first ban length (<= 60 s)",
+              "id": "0cc8be0c2c03397763020301859ee45f",
+              "passes": 1
+            },
+            {
+              "name": "ban: another caller unaffected",
+              "path": "::8 bans, red zones and detectors::ban: another caller unaffected",
+              "id": "35430250e68411f681eaf71777d8c881",
+              "passes": 1,
+              "fails": 0
+            },
+            {
+              "id": "4416666830134f01ed37b5ce3537c3af",
+              "passes": 1,
+              "fails": 0,
+              "name": "ban created an ELEVATED red zone listing the ban",
+              "path": "::8 bans, red zones and detectors::ban created an ELEVATED red zone listing the ban"
+            },
+            {
+              "path": "::8 bans, red zones and detectors::operator clear removes zone and ban",
+              "id": "5fe4723704354b6391443de4f1c13894",
+              "passes": 1,
+              "fails": 0,
+              "name": "operator clear removes zone and ban"
+            },
+            {
+              "fails": 0,
+              "name": "cleared caller no longer banned",
+              "path": "::8 bans, red zones and detectors::cleared caller no longer banned",
+              "id": "ca03be96914e3cee6845ef3567e95e6b",
+              "passes": 1
+            },
+            {
+              "name": "pin CRITICAL accepted (BLOCK)",
+              "path": "::8 bans, red zones and detectors::pin CRITICAL accepted (BLOCK)",
+              "id": "5f170de094822d1e8fc1ae962e0faacd",
+              "passes": 1,
+              "fails": 0
+            },
+            {
+              "id": "9e6b31b452257e8ee2efbfe80195782a",
+              "passes": 1,
+              "fails": 0,
+              "name": "CRITICAL zone blocks even on a shadow policy (RED_ZONE)",
+              "path": "::8 bans, red zones and detectors::CRITICAL zone blocks even on a shadow policy (RED_ZONE)"
+            },
+            {
+              "name": "pin ELEVATED accepted (THROTTLE)",
+              "path": "::8 bans, red zones and detectors::pin ELEVATED accepted (THROTTLE)",
+              "id": "e9b9637e57e465f2c8e1297513c9920c",
+              "passes": 1,
+              "fails": 0
+            },
+            {
+              "name": "ELEVATED zone halves the limit (500 -> 250) and reports RED_ZONE",
+              "path": "::8 bans, red zones and detectors::ELEVATED zone halves the limit (500 -> 250) and reports RED_ZONE",
+              "id": "287f3899627acaa115df2b3b709c9857",
+              "passes": 1,
+              "fails": 0
+            },
+            {
+              "name": "pin NONE rejected 400",
+              "path": "::8 bans, red zones and detectors::pin NONE rejected 400",
+              "id": "810fcf4d645ce0632e586d384cdfc6bf",
+              "passes": 1,
+              "fails": 0
+            },
+            {
+              "fails": 0,
+              "name": "red zone history records pin, clear and ban",
+              "path": "::8 bans, red zones and detectors::red zone history records pin, clear and ban",
+              "id": "c675687ef304664f97c27d9ca760593f",
+              "passes": 1
+            },
+            {
+              "name": "feedback 202 linked to decision",
+              "path": "::8 bans, red zones and detectors::feedback 202 linked to decision",
+              "id": "5db39f4ca5079f10a27c6cb2d2c640bb",
+              "passes": 1,
+              "fails": 0
+            },
+            {
+              "path": "::8 bans, red zones and detectors::feedback reuse not linked",
+              "id": "366d495aa6d5e696ea907397669293d1",
+              "passes": 1,
+              "fails": 0,
+              "name": "feedback reuse not linked"
+            },
+            {
+              "name": "feedback invalid body 400",
+              "path": "::8 bans, red zones and detectors::feedback invalid body 400",
+              "id": "67462c9e1d1843eb1fe8a98962755d90",
+              "passes": 1,
+              "fails": 0
+            },
+            {
+              "name": "credential stuffing refused (CREDENTIAL_STUFFING)",
+              "path": "::8 bans, red zones and detectors::credential stuffing refused (CREDENTIAL_STUFFING)",
+              "id": "19d89c775eca927c0655ccf0acefc74a",
+              "passes": 1,
+              "fails": 0
+            },
+            {
+              "name": "one user mistyping is not credential stuffing (6/6 allowed)",
+              "path": "::8 bans, red zones and detectors::one user mistyping is not credential stuffing (6/6 allowed)",
+              "id": "00d94d3dc6c9f12fb11a1d58bb97363f",
+              "passes": 1,
+              "fails": 0
+            },
+            {
+              "passes": 1,
+              "fails": 0,
+              "name": "sequential ID walk refused (ENUMERATION_SUSPECTED)",
+              "path": "::8 bans, red zones and detectors::sequential ID walk refused (ENUMERATION_SUSPECTED)",
+              "id": "0aeab1f1799f78716149949f91310135"
+            },
+            {
+              "fails": 0,
+              "name": "random ID browsing is not enumeration (30/30)",
+              "path": "::8 bans, red zones and detectors::random ID browsing is not enumeration (30/30)",
+              "id": "dd2c5520328b5d4501ae343b691771ee",
+              "passes": 1
+            },
+            {
+              "name": "protection settings readable",
+              "path": "::8 bans, red zones and detectors::protection settings readable",
+              "id": "599b3f20c70ded24a0c604a588c6be53",
+              "passes": 1,
+              "fails": 0
+            },
+            {
+              "name": "LOAD_SHED is platform-only (400 per account)",
+              "path": "::8 bans, red zones and detectors::LOAD_SHED is platform-only (400 per account)",
+              "id": "2a97df929b7f2517e45e8434be0b0ec5",
+              "passes": 1,
+              "fails": 0
+            }
+          ],
+          "name": "8 bans, red zones and detectors",
+          "path": "::8 bans, red zones and detectors",
+          "id": "8dbddfda9a1f698562be9ea4dc9eca50",
+          "groups": []
+        },
+        {
+          "name": "9 sensitive route guard and protection modes",
+          "path": "::9 sensitive route guard and protection modes",
+          "id": "212e1a37bb2c6902bb3d00807d68b33d",
+          "groups": [],
+          "checks": [
+              {
+                "name": "sensitive: login route detected as AUTH_LOGIN",
+                "path": "::9 sensitive route guard and protection modes::sensitive: login route detected as AUTH_LOGIN",
+                "id": "0fe79eebe65e11104e797c53b09a1246",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "id": "ade61122eb315fee660022f7180f61a8",
+                "passes": 1,
+                "fails": 0,
+                "name": "sensitive: signup route detected as AUTH_SIGNUP",
+                "path": "::9 sensitive route guard and protection modes::sensitive: signup route detected as AUTH_SIGNUP"
+              },
+              {
+                "name": "sensitive: guard defaults to SHADOW",
+                "path": "::9 sensitive route guard and protection modes::sensitive: guard defaults to SHADOW",
+                "id": "0f32360f84f2277ecf8c29edba5b44fa",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "sensitive: six route categories listed",
+                "path": "::9 sensitive route guard and protection modes::sensitive: six route categories listed",
+                "id": "a2942cbb66117984f7fa591b2a90a454",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "id": "9072be56da0e9f23606346057a2f742b",
+                "passes": 1,
+                "fails": 0,
+                "name": "shadow guard never changes the answer (12/12 allowed, limit 10/min)",
+                "path": "::9 sensitive route guard and protection modes::shadow guard never changes the answer (12/12 allowed, limit 10/min)"
+              },
+              {
+                "path": "::9 sensitive route guard and protection modes::policy switched to ENFORCE",
+                "id": "f6449eadaf0a48f293a5629ff6144b9f",
+                "passes": 1,
+                "fails": 0,
+                "name": "policy switched to ENFORCE"
+              },
+              {
+                "fails": 0,
+                "name": "enforce: over the guard -> 429 SENSITIVE_ROUTE_GUARD",
+                "path": "::9 sensitive route guard and protection modes::enforce: over the guard -> 429 SENSITIVE_ROUTE_GUARD",
+                "id": "1a869396978171e3db25937cdf634be3",
+                "passes": 1
+              },
+              {
+                "name": "enforce: guard allowance 10 and Retry-After reported",
+                "path": "::9 sensitive route guard and protection modes::enforce: guard allowance 10 and Retry-After reported",
+                "id": "ddb01e6087630fb1553e6f67b28e3279",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "guard is per client (another client allowed)",
+                "path": "::9 sensitive route guard and protection modes::guard is per client (another client allowed)",
+                "id": "9c0d5f404d3a6b174e2554b8848edd94"
+              },
+              {
+                "path": "::9 sensitive route guard and protection modes::account-wide ENFORCE accepted",
+                "id": "843f784b756cbd4062e4e0734a2f2e22",
+                "passes": 1,
+                "fails": 0,
+                "name": "account-wide ENFORCE accepted"
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "account-wide ENFORCE: 6th signup refused (5 per hour)",
+                "path": "::9 sensitive route guard and protection modes::account-wide ENFORCE: 6th signup refused (5 per hour)",
+                "id": "089bbcb1afd4e58c696a7b2d5b7adfe6"
+              },
+              {
+                "name": "opt-out clears the category",
+                "path": "::9 sensitive route guard and protection modes::opt-out clears the category",
+                "id": "6ebdf6db97ea9919340386de1fcda6cb",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "opted-out route allowed again",
+                "path": "::9 sensitive route guard and protection modes::opted-out route allowed again",
+                "id": "438fcf1839b73ade04daec0d0a7d9775",
+                "passes": 1,
+                "fails": 0
+              }
+            ]
+        },
+        {
+          "name": "10 guest demo identity",
+          "path": "::10 guest demo identity",
+          "id": "839d74a3a937b759042a0763cbd4f604",
+          "groups": [],
+          "checks": [
+              {
+                "name": "guest: first visit gets a signed token",
+                "path": "::10 guest demo identity::guest: first visit gets a signed token",
+                "id": "83b004b80352669f8c30f94701bccffa",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "fails": 0,
+                "name": "guest: remaining free checks reported",
+                "path": "::10 guest demo identity::guest: remaining free checks reported",
+                "id": "7138c37b53c010a51f5f58f8dd78b7e6",
+                "passes": 1
+              },
+              {
+                "path": "::10 guest demo identity::guest: same token counts down",
+                "id": "a8220d4a8a36e7d62d11622c9ddfef56",
+                "passes": 1,
+                "fails": 0,
+                "name": "guest: same token counts down"
+              },
+              {
+                "name": "guest: clearing the cookie does not reset the quota (device budget)",
+                "path": "::10 guest demo identity::guest: clearing the cookie does not reset the quota (device budget)",
+                "id": "61a110865779e61761a9f1645931839a",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "guest: header copy restores the identity",
+                "path": "::10 guest demo identity::guest: header copy restores the identity",
+                "id": "53393a2227f8abbd708b7b795fd84dbc",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "guest: forged token rejected and replaced",
+                "path": "::10 guest demo identity::guest: forged token rejected and replaced",
+                "id": "e8eb0bf079da91f51620e0a8154722e4",
+                "passes": 1,
+                "fails": 0
+              }
+            ]
+        },
+        {
+          "id": "76585b88fd31945fa873735d2f176957",
+          "groups": [],
+          "checks": [
+              {
+                "name": "MANAGE key created",
+                "path": "::11 policy auto-creation (createIfNotExist)::MANAGE key created",
+                "id": "2c78379ad7197ebfa909f4fc6d57c842",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "by-name creates the project (201)",
+                "path": "::11 policy auto-creation (createIfNotExist)::by-name creates the project (201)",
+                "id": "1e78ce6ef1a4086b68e69e2831169312",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "by-name again returns the same project (200)",
+                "path": "::11 policy auto-creation (createIfNotExist)::by-name again returns the same project (200)",
+                "id": "16dec5a88b1fc3b56906cb51f19398df",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "name": "auto-create refused while the account switch is off (400)",
+                "path": "::11 policy auto-creation (createIfNotExist)::auto-create refused while the account switch is off (400)",
+                "id": "c22e4bedd4fc68ce5347944c5046e419",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "id": "8c5772a90d556becc703e84ffe2e7bf1",
+                "passes": 1,
+                "fails": 0,
+                "name": "account switch autoCreatePolicies on",
+                "path": "::11 policy auto-creation (createIfNotExist)::account switch autoCreatePolicies on"
+              },
+              {
+                "name": "without the flag a missing policy is still POLICY_NOT_FOUND",
+                "path": "::11 policy auto-creation (createIfNotExist)::without the flag a missing policy is still POLICY_NOT_FOUND",
+                "id": "ef3b5b1ceee074cfa302c59e5059fe7e",
+                "passes": 1,
+                "fails": 0
+              },
+              {
+                "path": "::11 policy auto-creation (createIfNotExist)::first call creates the policy (POLICY_CREATED) and decides under it (limit 7)",
+                "id": "c619b5a2eb871791c671f9bb2b3aa410",
+                "passes": 1,
+                "fails": 0,
+                "name": "first call creates the policy (POLICY_CREATED) and decides under it (limit 7)"
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "second call reuses it (same policyId, no POLICY_CREATED)",
+                "path": "::11 policy auto-creation (createIfNotExist)::second call reuses it (same policyId, no POLICY_CREATED)",
+                "id": "cd6a3a3cfc0518cd0b22f33f6a56adef"
+              },
+              {
+                "passes": 1,
+                "fails": 0,
+                "name": "account switch restored to off",
+                "path": "::11 policy auto-creation (createIfNotExist)::account switch restored to off",
+                "id": "8d6291d36f6046121d5b5d59881e3704"
+              }
+            ],
+          "name": "11 policy auto-creation (createIfNotExist)",
+          "path": "::11 policy auto-creation (createIfNotExist)"
+        }
+      ],
+      "checks": [
+        {
+          "id": "626cbe3b8d64fb81854c199a0e2e10df",
+          "passes": 1,
+          "fails": 0,
+          "name": "main API key created (secret returned once)",
+          "path": "::main API key created (secret returned once)"
+        }
+      ],
+      "name": ""
+    },
+    "options": {
+      "summaryTrendStats": [
+        "avg",
+        "min",
+        "med",
+        "p(95)",
+        "max"
+      ],
+      "summaryTimeUnit": "",
+      "noColor": false
+    },
+    "state": {
+      "isStdOutTTY": false,
+      "isStdErrTTY": false,
+      "testRunDurationMs": 55081.425654
+    },
+    "metrics": {
+      "data_received": {
+        "type": "counter",
+        "contains": "data",
+        "values": {
+          "count": 2151498,
+          "rate": 39060.31796480487
+        }
+      },
+      "http_req_tls_handshaking": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "med": 0,
+          "p(95)": 0,
+          "max": 65.526649,
+          "avg": 0.19137054286875252,
+          "min": 0
+        }
+      },
+      "key_deactivation_to_401_ms": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "max": 47,
+          "avg": 47,
+          "min": 47,
+          "med": 47,
+          "p(95)": 47
+        }
+      },
+      "iteration_duration": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "avg": 53182.051611,
+          "min": 53182.051611,
+          "med": 53182.051611,
+          "p(95)": 53182.051611,
+          "max": 53182.051611
+        }
+      },
+      "checks": {
+        "contains": "default",
+        "values": {
+          "rate": 0.9784172661870504,
+          "passes": 136,
+          "fails": 3
+        },
+        "thresholds": {
+          "rate==1": {
+            "ok": false
+          }
+        },
+        "type": "rate"
+      },
+      "http_req_receiving": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "avg": 0.1537858837870787,
+          "min": 0,
+          "med": 0.14742,
+          "p(95)": 0.22695,
+          "max": 0.764619
+        }
+      },
+      "data_sent": {
+        "contains": "data",
+        "values": {
+          "count": 893048,
+          "rate": 16213.233216035087
+        },
+        "type": "counter"
+      },
+      "http_reqs": {
+        "type": "counter",
+        "contains": "default",
+        "values": {
+          "count": 2461,
+          "rate": 44.67930832907341
+        }
+      },
+      "vus": {
+        "values": {
+          "value": 1,
+          "min": 0,
+          "max": 1
+        },
+        "type": "gauge",
+        "contains": "default"
+      },
+      "key_reactivation_to_200_ms": {
+        "values": {
+          "max": 44,
+          "avg": 44,
+          "min": 44,
+          "med": 44,
+          "p(95)": 44
+        },
+        "type": "trend",
+        "contains": "time"
+      },
+      "http_req_connecting": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "min": 0,
+          "med": 0,
+          "p(95)": 0,
+          "max": 46.554483,
+          "avg": 0.1351527139374238
+        }
+      },
+      "http_req_waiting": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "avg": 45.096691883380714,
+          "min": 28.7062,
+          "med": 40.166586,
+          "p(95)": 65.462046,
+          "max": 376.410563
+        }
+      },
+      "http_req_sending": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "avg": 0.09109098943518869,
+          "min": 0.007609,
+          "med": 0.039545,
+          "p(95)": 0.072527,
+          "max": 118.869961
+        }
+      },
+      "key_revoke_to_401_ms": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "max": 42,
+          "avg": 42,
+          "min": 42,
+          "med": 42,
+          "p(95)": 42
+        }
+      },
+      "http_req_failed": {
+        "type": "rate",
+        "contains": "default",
+        "values": {
+          "passes": 233,
+          "fails": 2228,
+          "rate": 0.09467696058512799
+        }
+      },
+      "http_req_duration{expected_response:true}": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "p(95)": 64.6673715,
+          "max": 376.5705,
+          "avg": 45.046629418312456,
+          "min": 30.58274,
+          "med": 40.170163
+        }
+      },
+      "group_duration": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "avg": 4377.485295833333,
+          "min": 297.411481,
+          "med": 1587.0089535,
+          "p(95)": 14006.771209249997,
+          "max": 15881.188878
+        }
+      },
+      "iterations": {
+        "type": "counter",
+        "contains": "default",
+        "values": {
+          "count": 1,
+          "rate": 0.018154940401898988
+        }
+      },
+      "http_req_duration": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "max": 376.5705,
+          "avg": 45.341568756603046,
+          "min": 28.762241,
+          "med": 40.367219,
+          "p(95)": 65.632374
+        }
+      },
+      "vus_max": {
+        "type": "gauge",
+        "contains": "default",
+        "values": {
+          "value": 1,
+          "min": 1,
+          "max": 1
+        }
+      },
+      "http_req_blocked": {
+        "type": "trend",
+        "contains": "time",
+        "values": {
+          "avg": 0.4430584067452267,
+          "min": 0.001847,
+          "med": 0.009481,
+          "p(95)": 0.017326,
+          "max": 106.483467
+        }
+      }
+    }
+  }
+}

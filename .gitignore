@@ -50,8 +50,16 @@ docs/*
 !docs/openapi.yaml
 .agents
 
-### k6 Workload & Benchmark Scripts ###
-k6/
+### k6 ###
+# Scripts and k6/results/published/ (sanitised) are tracked. Raw output holds throwaway credentials and API keys.
+k6/reports/
+k6/results/*
+!k6/results/.gitkeep
+!k6/results/published/
+!k6/results/published/**
 
 ### SDKs (separate repository, see sdks/README.md) ###
 sdks/
+
+# GitHub Actions secret payloads (never commit)
+.deploy-secrets/
