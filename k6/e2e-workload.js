@@ -391,6 +391,7 @@ export function setup() {
   }
   verifyGuestIdentity(timestamp);
   verifyRegistrationLimit(timestamp);
+  verifyPasswordResetLimit(timestamp);
   verifyGuestAbuse(timestamp);
   verifySignupAbuse(timestamp);
   verifyTlsFingerprint(timestamp);
@@ -1051,6 +1052,30 @@ function verifyRegistrationLimit(timestamp) {
     name: 'Device Test', email: `device_${timestamp}_other@test.com`, password: 'P@ssword123!',
   }), { headers: Object.assign({}, headers, { 'X-Forwarded-For': '198.18.7.9' }) });
   check(otherNetwork, { 'registration: another network is not affected': (r) => r.status === 201 });
+}
+
+/**
+ * Password reset: 5 OTP attempts per account whatever the IP, counted before the comparison and not reset by a
+ * new code. Opt-in (K6_OTP_CHECK=on) because it makes the backend send reset emails: point it at a mail sink first.
+ */
+function verifyPasswordResetLimit(timestamp) {
+  if (__ENV.K6_OTP_CHECK !== 'on') return;
+  const post = (path, body, ip) => http.post(`${BASE_URL}/auth/${path}`, JSON.stringify(body), {
+    headers: { 'Content-Type': 'application/json', 'Accept-Language': `en-GB,x-k6-otp-${timestamp}`, 'X-Forwarded-For': ip },
+  });
+  const email = `otp_${timestamp}@test.com`;
+  const run = timestamp % 200;
+  const reset = (i) => post('password-reset', { email, otp: `wrong-${i}`, newPassword: 'P@ssword456!' }, `198.21.${run}.${10 + i}`);
+
+  post('register', { name: 'OTP Test', email, password: 'P@ssword123!' }, `198.21.${run}.1`);
+  check(post('password-otp-generate', { email }, `198.21.${run}.2`), { 'otp: reset code requested (200)': (r) => r.status === 200 });
+  const wrong = [0, 1, 2, 3, 4].map((i) => reset(i).status);
+  check(wrong, { 'otp: 5 wrong codes from 5 IPs answer 400': (st) => st.every((s) => s === 400) });
+  check(reset(5), { 'otp: 6th attempt refused (429 with Retry-After)': (r) => r.status === 429 && Number(r.headers['Retry-After']) > 0 });
+
+  check(post('password-otp-generate', { email }, `198.21.${run}.3`), { 'otp: new code requested (200)': (r) => r.status === 200 });
+  check(reset(6), { 'otp: a new code does not reset the attempts (429)': (r) => r.status === 429 });
+  check(post('login', { email, password: 'P@ssword123!' }, `198.21.${run}.4`), { 'otp: the old password still works': (r) => r.status === 200 });
 }
 
 /**
