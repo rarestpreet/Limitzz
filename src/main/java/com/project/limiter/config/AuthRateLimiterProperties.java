@@ -20,6 +20,9 @@ public class AuthRateLimiterProperties {
     private Duration otpUserWindow = Duration.ofMinutes(15);
     private int maxOtpPerIp = 10;
     private Duration otpIpWindow = Duration.ofHours(1);
+    /** Codes that may be tried per account in the window, from any IP. A new code does not reset the count. */
+    private int maxOtpAttempts = 5;
+    private Duration otpAttemptWindow = Duration.ofMinutes(15);
 
     private int maxAuthRequestsPerMinutePerIp = 30;
     private Duration floodWindow = Duration.ofMinutes(1);
@@ -34,6 +37,7 @@ public class AuthRateLimiterProperties {
         private String failIp = "ratelimit:auth:login:fail:ip:";
         private String otpUser = "ratelimit:auth:otp:user:";
         private String otpIp = "ratelimit:auth:otp:ip:";
+        private String otpAttempt = "ratelimit:auth:otp:attempt:";
         private String floodIp = "ratelimit:auth:flood:ip:";
     }
 }

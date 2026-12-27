@@ -243,6 +243,8 @@ limitzz:
     otp-user-window: ${LIMITZZ_AUTH_OTP_USER_WINDOW:15m}
     max-otp-per-ip: ${LIMITZZ_AUTH_MAX_OTP_PER_IP:10}
     otp-ip-window: ${LIMITZZ_AUTH_OTP_IP_WINDOW:1h}
+    max-otp-attempts: ${LIMITZZ_AUTH_MAX_OTP_ATTEMPTS:5}
+    otp-attempt-window: ${LIMITZZ_AUTH_OTP_ATTEMPT_WINDOW:15m}
     max-auth-requests-per-minute-per-ip: ${LIMITZZ_AUTH_MAX_REQUESTS_PER_MIN_PER_IP:30}
     flood-window: ${LIMITZZ_AUTH_FLOOD_WINDOW:1m}
 

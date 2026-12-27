@@ -1,5 +1,7 @@
 package com.project.limiter.service.impl;
 
+import com.project.limiter.algorithm.RedisScriptRunner;
+import com.project.limiter.algorithm.ScriptCall;
 import com.project.limiter.config.AuthRateLimiterProperties;
 import com.project.limiter.dto.response.Decision;
 import com.project.limiter.exception.RateLimitExceededException;
@@ -10,8 +12,10 @@ import com.project.limiter.utils.HashUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 @Slf4j
@@ -22,6 +26,8 @@ public class AuthRateLimiterServiceImpl implements AuthRateLimiterService {
     private final RedisTemplate<String, Object> redisTemplate;
     private final ServiceHealthRegistry serviceHealthRegistry;
     private final AuthRateLimiterProperties authProperties;
+    private final RedisScriptRunner scriptRunner;
+    private final RedisScript<List> windowCountScript;
 
     @Override
     public void checkLoginAllowed(String clientIp, String email) {
@@ -148,6 +154,32 @@ public class AuthRateLimiterServiceImpl implements AuthRateLimiterService {
                     "Too many OTP requests from your network. Please try again later.",
                     Decision.builder().allowed(false).remaining(0L).cooldownPeriod(cooldown).build());
         }
+    }
+
+    @Override
+    public void recordOtpAttempt(String email) {
+        // No Redis health check: the OTP itself lives in Redis, so an outage must fail the reset, not skip the limit
+        List<?> reply = (List<?>) scriptRunner.execute(new ScriptCall(windowCountScript,
+                List.of(otpAttemptKey(email)),
+                List.of(String.valueOf(authProperties.getOtpAttemptWindow().toMillis()))));
+        long attempts = ((Number) reply.get(0)).longValue();
+        if (attempts > authProperties.getMaxOtpAttempts()) {
+            long cooldownMs = Math.max(0L, ((Number) reply.get(1)).longValue());
+            log.warn("Blocked password reset for '{}': more than {} OTP attempts", normalizeEmail(email),
+                    authProperties.getMaxOtpAttempts());
+            throw new RateLimitExceededException(
+                    "Too many password reset attempts for this account. Please try again later.",
+                    Decision.builder().allowed(false).remaining(0L).cooldownPeriod(cooldownMs).build());
+        }
+    }
+
+    @Override
+    public void clearOtpAttempts(String email) {
+        redisTemplate.delete(otpAttemptKey(email));
+    }
+
+    private String otpAttemptKey(String email) {
+        return authProperties.getPrefixes().getOtpAttempt() + HashUtil.hashSha256(normalizeEmail(email));
     }
 
     private boolean isRedisAvailable() {

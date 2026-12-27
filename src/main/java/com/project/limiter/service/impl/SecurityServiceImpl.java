@@ -9,6 +9,7 @@ import com.project.limiter.dto.response.LoginResponse;
 import com.project.limiter.exception.BadCredentialsException;
 import com.project.limiter.exception.EmailAlreadyExistException;
 import com.project.limiter.exception.InvalidOtpException;
+import com.project.limiter.exception.RateLimitExceededException;
 import com.project.limiter.exception.UserNotFoundException;
 import com.project.limiter.model.Customer;
 import com.project.limiter.model.enums.CustomerAccountStatus;
@@ -166,11 +167,24 @@ public class SecurityServiceImpl implements SecurityService {
         String otpKey = "otp:" + request.getEmail();
         Object storedOtp = redisTemplate.opsForValue().get(otpKey);
 
-        if (storedOtp == null || !storedOtp.toString().equals(request.getOtp())) {
+        if (storedOtp == null) {
+            throw new InvalidOtpException("Invalid or expired OTP");
+        }
+
+        // Counted before the comparison, so parallel guesses cannot slip past the limit
+        try {
+            authRateLimiterService.recordOtpAttempt(request.getEmail());
+        } catch (RateLimitExceededException ex) {
+            redisTemplate.delete(otpKey);
+            throw ex;
+        }
+
+        if (!storedOtp.toString().equals(request.getOtp())) {
             throw new InvalidOtpException("Invalid or expired OTP");
         }
 
         redisTemplate.delete(otpKey);
+        authRateLimiterService.clearOtpAttempts(request.getEmail());
 
         String newHashedPassword = passwordEncoder.encode(request.getNewPassword());
         customer.setPassword(newHashedPassword);
@@ -186,7 +200,7 @@ public class SecurityServiceImpl implements SecurityService {
         if (token.startsWith("Bearer ")) {
             token = token.substring(7).trim();
         }
-        log.info("Logging out customer session for token: {}", token);
+        log.info("Logging out customer session");
         String sessionKey = "session:" + token;
         redisTemplate.delete(sessionKey);
     }

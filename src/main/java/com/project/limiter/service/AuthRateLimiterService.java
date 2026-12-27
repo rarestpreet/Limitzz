@@ -25,4 +25,14 @@ public interface AuthRateLimiterService {
      * (max 3 requests per 15 minutes per email/IP composite, max 10 requests per hour per IP).
      */
     void checkAndRecordOtpRequest(String clientIp, String email);
+
+    /**
+     * Counts one attempt to use a password reset OTP, per account and whatever the IP. Call it before comparing
+     * the code, so parallel guesses cannot all be compared before any of them is counted.
+     * Throws RateLimitExceededException with Retry-After above the limit (default 5 per 15 minutes).
+     */
+    void recordOtpAttempt(String email);
+
+    /** Clears the OTP attempts of an account after a successful password reset. */
+    void clearOtpAttempts(String email);
 }
