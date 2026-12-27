@@ -11,13 +11,14 @@ import java.util.concurrent.Executor;
 @EnableAsync
 public class AsyncConfig {
 
-    @Bean(name = "usageTrackerExecutor")
-    public Executor usageTrackerExecutor() {
+    /** Sends emails off the request thread. The name must match @Async in EmailServiceImpl. */
+    @Bean(name = "emailTaskExecutor")
+    public Executor emailTaskExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(4);
-        executor.setMaxPoolSize(16);
-        executor.setQueueCapacity(10000);
-        executor.setThreadNamePrefix("UsageTracker-");
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("mail-exec-");
         executor.initialize();
         return executor;
     }
